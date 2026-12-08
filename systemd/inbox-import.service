@@ -1,0 +1,11 @@
+[Unit]
+Description=Import new items from the music inbox into the Soulbeet library
+Documentation=file://__REPO_DIR__/README.md
+
+[Service]
+Type=oneshot
+ExecStart=__REPO_DIR__/inbox-import.sh
+Nice=10
+IOSchedulingClass=idle
+# A large album import (MusicBrainz lookups included) can take a while.
+TimeoutStartSec=2h

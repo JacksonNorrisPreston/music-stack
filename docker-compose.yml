@@ -1,0 +1,93 @@
+name: music-stack
+
+# Music discovery + library + streaming stack:
+#   Soulseek -> slskd -> Soulbeet (beets) -> library -> Navidrome
+# plus a small dashboard page linking to all three web UIs.
+#
+# All state lives under DATA_ROOT (set in .env). Containers run as
+# PUID:PGID (default 1000:1000) so files stay owned by your user.
+
+services:
+  dashboard:
+    build: ./dashboard
+    container_name: music-dashboard
+    restart: unless-stopped
+    volumes:
+      - ./dashboard:/srv/dashboard:ro
+      - ${DATA_ROOT:?set DATA_ROOT in .env}/inbox:/inbox
+      - ${DATA_ROOT:?set DATA_ROOT in .env}/needs-attention:/needs-attention
+    ports:
+      - "${DASHBOARD_PORT:-8080}:8080"
+
+  soulbeet:
+    image: docker.io/docccccc/soulbeet:latest
+    container_name: soulbeet
+    restart: unless-stopped
+    user: "${PUID:-1000}:${PGID:-1000}"
+    ports:
+      - "${SOULBEET_PORT:-9765}:9765"
+    environment:
+      DATABASE_URL: sqlite:/data/soulbeet.db
+      DOWNLOAD_PATH: /downloads
+      SECRET_KEY: ${SECRET_KEY:?set SECRET_KEY in .env}
+      TZ: ${TZ:-UTC}
+      # Writable home for beets/plugin caches (container runs as your UID).
+      HOME: /tmp
+    volumes:
+      - ${DATA_ROOT:?set DATA_ROOT in .env}/data:/data
+      - ${DATA_ROOT:?set DATA_ROOT in .env}/downloads:/downloads
+      - ${DATA_ROOT:?set DATA_ROOT in .env}/music:/music
+    tmpfs:
+      - /tmp
+    depends_on:
+      - slskd
+
+  slskd:
+    image: slskd/slskd:latest
+    container_name: slskd
+    restart: unless-stopped
+    user: "${PUID:-1000}:${PGID:-1000}"
+    environment:
+      # Soulseek network account
+      SLSKD_SLSK_USERNAME: ${SOULSEEK_USER:?set SOULSEEK_USER in .env}
+      SLSKD_SLSK_PASSWORD: ${SOULSEEK_PASS:?set SOULSEEK_PASS in .env}
+      # Web UI / API
+      SLSKD_USERNAME: ${SLSKD_WEB_USER:-slskd}
+      SLSKD_PASSWORD: ${SLSKD_WEB_PASS:?set SLSKD_WEB_PASS in .env}
+      SLSKD_API_KEY: ${SLSKD_API_KEY:?set SLSKD_API_KEY in .env}
+      SLSKD_REMOTE_CONFIGURATION: "true"
+      SLSKD_DOWNLOADS_DIR: /downloads
+      SLSKD_INCOMPLETE_DIR: /incomplete
+      SLSKD_UMASK: "022"
+      # Share the organised library (read-only) so the stack is not a leecher.
+      SLSKD_SHARED_DIR: "[Music Stack]/music"
+      TZ: ${TZ:-UTC}
+      # Writable home (container runs as your UID; APP_DIR holds its data).
+      HOME: /app
+    volumes:
+      - ${DATA_ROOT:?set DATA_ROOT in .env}/slskd:/app
+      - ${DATA_ROOT:?set DATA_ROOT in .env}/downloads:/downloads
+      - ${DATA_ROOT:?set DATA_ROOT in .env}/incomplete:/incomplete
+      - ${DATA_ROOT:?set DATA_ROOT in .env}/music:/music:ro
+    ports:
+      - "${SLSKD_PORT:-5030}:5030"     # slskd web UI / API
+      - "${SLSKD_PEER_PORT:-50300}:50300" # Soulseek peer port
+
+  navidrome:
+    image: docker.io/deluan/navidrome:latest
+    container_name: navidrome
+    restart: unless-stopped
+    user: "${PUID:-1000}:${PGID:-1000}"
+    environment:
+      ND_MUSICFOLDER: /music
+      ND_DATA_DIR: /data
+      ND_ENABLEGRADING: "false"
+      ND_SCANSCHEDULE: 1h
+      ND_LOGLEVEL: info
+      ND_SESSIONTIMEOUT: 24h
+      TZ: ${TZ:-UTC}
+    volumes:
+      - ${DATA_ROOT:?set DATA_ROOT in .env}/navidrome:/data
+      - ${DATA_ROOT:?set DATA_ROOT in .env}/music:/music:ro
+    ports:
+      - "${NAVIDROME_PORT:-4533}:4533" # Navidrome web UI / Subsonic API

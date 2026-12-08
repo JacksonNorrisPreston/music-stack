@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Music Stack</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: system-ui, -apple-system, sans-serif;
+    background: #12141a;
+    color: #e6e8ee;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2rem;
+    padding: 2rem 1rem;
+  }
+  h1 { font-size: 1.6rem; font-weight: 600; letter-spacing: .02em; }
+  p.sub { color: #8b90a0; margin-top: .4rem; font-size: .95rem; }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 1rem;
+    width: 100%;
+    max-width: 820px;
+  }
+  a.card {
+    display: block;
+    text-decoration: none;
+    color: inherit;
+    background: #1c1f28;
+    border: 1px solid #2a2e3b;
+    border-radius: 12px;
+    padding: 1.4rem 1.2rem;
+    transition: border-color .15s, transform .15s;
+  }
+  a.card:hover { border-color: #5b8cff; transform: translateY(-2px); }
+  .card h2 { font-size: 1.15rem; margin-bottom: .35rem; }
+  .card p { color: #8b90a0; font-size: .88rem; line-height: 1.4; }
+  .card .port { color: #5b8cff; font-size: .8rem; font-family: monospace; }
+
+  /* ---- import drop zone ---- */
+  .panel {
+    width: 100%;
+    max-width: 820px;
+    background: #1c1f28;
+    border: 1px solid #2a2e3b;
+    border-radius: 12px;
+    padding: 1.4rem 1.2rem;
+  }
+  .panel h2 { font-size: 1.15rem; margin-bottom: .35rem; }
+  .panel p.hint { color: #8b90a0; font-size: .88rem; line-height: 1.4; margin-bottom: 1rem; }
+  #dropzone {
+    border: 2px dashed #3a4051;
+    border-radius: 10px;
+    padding: 2rem 1rem;
+    text-align: center;
+    color: #8b90a0;
+    cursor: pointer;
+    transition: border-color .15s, background .15s, color .15s;
+    font-size: .95rem;
+  }
+  #dropzone.dragover {
+    border-color: #5b8cff;
+    background: rgba(91, 140, 255, .08);
+    color: #e6e8ee;
+  }
+  #dropzone .big { font-size: 1.6rem; display: block; margin-bottom: .4rem; }
+  #progress { margin-top: .8rem; display: none; }
+  #progress .bar {
+    height: 6px; border-radius: 3px; background: #2a2e3b; overflow: hidden;
+  }
+  #progress .fill {
+    height: 100%; width: 0%; background: #5b8cff; transition: width .2s;
+  }
+  #progress .label { color: #8b90a0; font-size: .8rem; margin-top: .3rem; }
+  #msg { margin-top: .6rem; font-size: .85rem; color: #7fc97f; min-height: 1.2em; }
+  #msg.error { color: #e07a7a; }
+
+  .status-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-top: 1.2rem; }
+  @media (max-width: 640px) { .status-cols { grid-template-columns: 1fr; } }
+  .status-cols h3 {
+    font-size: .8rem; text-transform: uppercase; letter-spacing: .06em;
+    color: #8b90a0; margin-bottom: .5rem;
+  }
+  .status-cols ul { list-style: none; }
+  .status-cols li {
+    display: flex; justify-content: space-between; gap: .6rem;
+    font-size: .85rem; padding: .3rem 0; border-bottom: 1px solid #232733;
+  }
+  .status-cols li .meta { color: #565b6b; font-family: monospace; font-size: .78rem; white-space: nowrap; }
+  .status-cols .empty { color: #565b6b; font-size: .85rem; font-style: italic; }
+  .status-cols h3.warn { color: #d9a05b; }
+
+  footer { color: #565b6b; font-size: .8rem; }
+</style>
+</head>
+<body>
+  <header style="text-align:center">
+    <h1>&#9835; Music Stack</h1>
+    <p class="sub">Soulseek &rarr; Soulbeet &rarr; library &rarr; streaming</p>
+  </header>
+
+  <section class="panel">
+    <h2>Import music</h2>
+    <p class="hint">
+      Drop folders&rsquo; contents, album archives (.zip/.7z/.rar/.tar.*) or single files
+      here. They land in the inbox and are tagged and filed into the library
+      automatically within ~30 seconds. Anything beets cannot match confidently
+      shows up under &ldquo;Needs attention&rdquo;.
+    </p>
+    <div id="dropzone" tabindex="0" role="button" aria-label="Upload music">
+      <span class="big">&#8681;</span>
+      Drag &amp; drop music here &mdash; or click to browse
+    </div>
+    <input type="file" id="fileinput" multiple hidden>
+    <div id="progress">
+      <div class="bar"><div class="fill" id="fill"></div></div>
+      <div class="label" id="plabel"></div>
+    </div>
+    <div id="msg"></div>
+
+    <div class="status-cols">
+      <div>
+        <h3>In inbox (awaiting import)</h3>
+        <ul id="inbox-list"></ul>
+      </div>
+      <div>
+        <h3 class="warn">Needs attention</h3>
+        <ul id="needs-list"></ul>
+      </div>
+    </div>
+  </section>
+
+  <nav class="grid">
+    <a class="card" id="navidrome" href="#">
+      <h2>Navidrome</h2>
+      <p>Stream and browse your library. Create the admin user on first visit.</p>
+      <span class="port" id="navidrome-port"></span>
+    </a>
+    <a class="card" id="soulbeet" href="#">
+      <h2>Soulbeet</h2>
+      <p>Search and download music; beets tags and files it into the library.</p>
+      <span class="port" id="soulbeet-port"></span>
+    </a>
+    <a class="card" id="slskd" href="#">
+      <h2>slskd</h2>
+      <p>Soulseek client: downloads, shares, chat and user info.</p>
+      <span class="port" id="slskd-port"></span>
+    </a>
+    <a class="card" href="https://listenbrainz.org/profile/" target="_blank" rel="noopener">
+      <h2>ListenBrainz</h2>
+      <p>Manage your scrobbler profile and user token for Navidrome.</p>
+      <span class="port">listenbrainz.org</span>
+    </a>
+    <a class="card" href="https://login.tailscale.com/" target="_blank" rel="noopener">
+      <h2>Tailscale</h2>
+      <p>Admin console: devices, tailnet name and ACLs for remote access.</p>
+      <span class="port">tailscale.com</span>
+    </a>
+  </nav>
+
+  <footer>Links follow the host you opened this page from (localhost, LAN or tailnet).</footer>
+
+<script>
+  // Ports match the defaults in docker-compose.yml / .env.
+  const ports = { navidrome: 4533, soulbeet: 9765, slskd: 5030 };
+  const host = location.hostname || "localhost";
+  for (const [id, port] of Object.entries(ports)) {
+    const a = document.getElementById(id);
+    a.href = `http://${host}:${port}/`;
+    document.getElementById(id + "-port").textContent = `port ${port}`;
+  }
+
+  // ---- helpers ----
+  const $ = (id) => document.getElementById(id);
+  function fmtSize(n) {
+    if (n < 1024) return n + " B";
+    const units = ["KB", "MB", "GB", "TB"];
+    let u = -1;
+    do { n /= 1024; u++; } while (n >= 1024 && u < units.length - 1);
+    return n.toFixed(n >= 10 ? 0 : 1) + " " + units[u];
+  }
+  function fmtAgo(mtime, now) {
+    const s = Math.max(0, now - mtime);
+    if (s < 60) return s + "s ago";
+    if (s < 3600) return Math.floor(s / 60) + "m ago";
+    if (s < 86400) return Math.floor(s / 3600) + "h ago";
+    return Math.floor(s / 86400) + "d ago";
+  }
+  function renderList(ul, items, now) {
+    ul.innerHTML = "";
+    if (!items.length) {
+      const li = document.createElement("li");
+      li.className = "empty";
+      li.textContent = "nothing";
+      li.style.border = "none";
+      ul.appendChild(li);
+      return;
+    }
+    for (const it of items) {
+      const li = document.createElement("li");
+      const name = document.createElement("span");
+      name.textContent = (it.dir ? "\u{1F4C1} " : "\u{1F3B5} ") + it.name;
+      name.style.overflow = "hidden";
+      name.style.textOverflow = "ellipsis";
+      name.style.whiteSpace = "nowrap";
+      const meta = document.createElement("span");
+      meta.className = "meta";
+      meta.textContent = fmtSize(it.size) + " · " + fmtAgo(it.mtime, now);
+      li.appendChild(name);
+      li.appendChild(meta);
+      ul.appendChild(li);
+    }
+  }
+
+  // ---- status polling ----
+  async function refreshStatus() {
+    try {
+      const r = await fetch("/api/status", { cache: "no-store" });
+      if (!r.ok) return;
+      const data = await r.json();
+      renderList($("inbox-list"), data.inbox, data.server_time);
+      renderList($("needs-list"), data.needs_attention, data.server_time);
+    } catch (e) { /* server briefly down; retry next tick */ }
+  }
+  refreshStatus();
+  setInterval(refreshStatus, 10000);
+
+  // ---- uploads ----
+  const dz = $("dropzone"), fi = $("fileinput");
+  dz.addEventListener("click", () => fi.click());
+  dz.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") fi.click(); });
+  fi.addEventListener("change", () => { if (fi.files.length) uploadFiles(fi.files); fi.value = ""; });
+
+  ["dragenter", "dragover"].forEach((ev) =>
+    dz.addEventListener(ev, (e) => { e.preventDefault(); dz.classList.add("dragover"); }));
+  ["dragleave", "drop"].forEach((ev) =>
+    dz.addEventListener(ev, (e) => { e.preventDefault(); dz.classList.remove("dragover"); }));
+  dz.addEventListener("drop", (e) => {
+    if (e.dataTransfer && e.dataTransfer.files.length) uploadFiles(e.dataTransfer.files);
+  });
+  // Avoid the browser navigating away when a drop misses the zone.
+  window.addEventListener("dragover", (e) => e.preventDefault());
+  window.addEventListener("drop", (e) => e.preventDefault());
+
+  function uploadFiles(files) {
+    const fd = new FormData();
+    for (const f of files) fd.append("files", f);
+    const xhr = new XMLHttpRequest();
+    const prog = $("progress"), fill = $("fill"), plabel = $("plabel"), msg = $("msg");
+    msg.textContent = "";
+    msg.classList.remove("error");
+    prog.style.display = "block";
+    fill.style.width = "0%";
+    plabel.textContent = `uploading ${files.length} item${files.length > 1 ? "s" : ""}…`;
+
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable) {
+        const pct = Math.round((e.loaded / e.total) * 100);
+        fill.style.width = pct + "%";
+        plabel.textContent = `uploading… ${pct}% (${fmtSize(e.loaded)} / ${fmtSize(e.total)})`;
+      }
+    };
+    xhr.onload = () => {
+      prog.style.display = "none";
+      if (xhr.status >= 200 && xhr.status < 300) {
+        let saved = [];
+        try { saved = JSON.parse(xhr.responseText).saved || []; } catch (e) {}
+        msg.textContent = `Added to inbox: ${saved.join(", ")}. Importing shortly…`;
+        refreshStatus();
+      } else {
+        let detail = xhr.responseText;
+        try { detail = JSON.parse(xhr.responseText).error || detail; } catch (e) {}
+        msg.textContent = "Upload failed: " + detail;
+        msg.classList.add("error");
+      }
+    };
+    xhr.onerror = () => {
+      prog.style.display = "none";
+      msg.textContent = "Upload failed: network error";
+      msg.classList.add("error");
+    };
+    xhr.open("POST", "/api/upload");
+    xhr.send(fd);
+  }
+</script>
+</body>
+</html>
