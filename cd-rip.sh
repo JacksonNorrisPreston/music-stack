@@ -168,7 +168,7 @@ fi
 # readable; beets renames it properly once imported.
 name="cd-rip-$ts"
 if [[ -n "$album" ]]; then
-  slug=$(printf '%s' "$album" | tr -c 'A-Za-z0-9 .&- ' '_' | tr -s ' ' \
+  slug=$(printf '%s' "$album" | tr -cd 'A-Za-z0-9 .&-' | tr -s ' ' \
          | sed 's/^ *//; s/ *$//' | cut -c1-80)
   [[ -n "$slug" ]] && name="$slug"
 fi
