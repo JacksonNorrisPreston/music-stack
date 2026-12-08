@@ -114,12 +114,14 @@ into the inbox — the normal pipeline then matches, de-duplicates and files
 it. A disc that is already in the library is detected as a duplicate and
 discarded automatically. A disc left in the tray is only ripped once (the
 disc id is remembered); if tagging failed — e.g. a transient MusicBrainz
-outage — it is retried on the next scans, up to 3 times. The dashboard's
-Connections panel shows the drive state; the log is
-`$DATA_ROOT/data/cd-rip.log`. Manual rip: `./cd-rip.sh`.
+outage — it is retried on the next scans, up to 3 times. Once a rip is tagged
+successfully the tray is ejected automatically (an untagged rip keeps the
+disc in the tray for a retry). The dashboard's Connections panel shows the
+drive state; the log is `$DATA_ROOT/data/cd-rip.log`. Manual rip:
+`./cd-rip.sh`.
 
-Requirements: `cd-paranoia` and `flac` (installed by `install.sh` where a
-package manager is recognised). For MusicBrainz tagging, `python3-discid`
+Requirements: `cd-paranoia`, `flac` and `eject` (installed by `install.sh`
+where a package manager is recognised). For MusicBrainz tagging, `python3-discid`
 (or `cd-discid`) — without them the rip is left untagged and beets may not
 be able to match it, in which case it lands in `needs-attention/` like any
 other unmatched item.

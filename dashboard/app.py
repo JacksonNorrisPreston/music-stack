@@ -157,7 +157,7 @@ def check_inbox_watcher() -> dict:
 
 def check_cd_rip() -> dict:
     """cd-rip.timer rewrites $DATA_ROOT/data/cd-rip.status on every scan
-    (no drive / no disc / ripping / done / error)."""
+    (no drive / no disc / ripping / done / ejected / error)."""
     try:
         with open(os.path.join(HOSTDATA, "cd-rip.status")) as f:
             info = json.load(f)
@@ -178,7 +178,7 @@ def check_cd_rip() -> dict:
         return {"status": "down", "detail": detail}
     if state in ("no_drive", "no_disc"):
         return {"status": "unknown", "detail": detail}
-    if state == "done":
+    if state in ("done", "ejected"):
         return {"status": "ok", "detail": detail}
     return {"status": "unknown", "detail": detail}
 

@@ -102,7 +102,7 @@ fi
 # ---------------------------------------------------------- CD ripper -----
 
 # Optional: watch the optical drive and rip discs into the inbox (cd-rip.sh).
-# Only installed when a CD drive is present. Needs cd-paranoia + flac;
+# Only installed when a CD drive is present. Needs cd-paranoia + flac + eject;
 # MusicBrainz tagging (recommended) also needs python3-discid or cd-discid.
 cd_drive=""
 if command -v lsblk >/dev/null 2>&1; then
@@ -118,30 +118,31 @@ if [[ -z "$cd_drive" ]]; then
   log "no optical drive — skipping the CD ripper"
 else
   log "optical drive detected: $cd_drive"
-  if ! command -v cd-paranoia >/dev/null 2>&1 || ! command -v flac >/dev/null 2>&1; then
+  if ! command -v cd-paranoia >/dev/null 2>&1 || ! command -v flac >/dev/null 2>&1 \
+     || ! command -v eject >/dev/null 2>&1; then
     do_install="y"
     if [[ -t 0 ]]; then
-      read -r -p "Install CD ripping tools (cdparanoia, flac, python-discid)? [Y/n] " do_install
+      read -r -p "Install CD ripping tools (cdparanoia, flac, eject, python-discid)? [Y/n] " do_install
     fi
     if [[ "$do_install" != [nN]* ]]; then
       if command -v pacman >/dev/null 2>&1; then
-        sudo pacman -S --needed --noconfirm cdparanoia flac python-discid \
+        sudo pacman -S --needed --noconfirm cdparanoia flac python-discid eject \
           || warn "could not install CD tools — see README (Ripping CDs)"
       elif command -v apt-get >/dev/null 2>&1; then
-        sudo apt-get install -y cdparanoia flac python3-discid \
+        sudo apt-get install -y cdparanoia flac python3-discid eject \
           || warn "could not install CD tools — see README (Ripping CDs)"
       elif command -v dnf >/dev/null 2>&1; then
-        sudo dnf install -y cdparanoia flac python3-discid \
-          || sudo dnf install -y libcdio-paranoia flac python3-discid \
+        sudo dnf install -y cdparanoia flac python3-discid eject \
+          || sudo dnf install -y libcdio-paranoia flac python3-discid eject \
           || warn "could not install CD tools — see README (Ripping CDs)"
       elif command -v zypper >/dev/null 2>&1; then
-        sudo zypper --non-interactive install cdparanoia flac python3-discid \
+        sudo zypper --non-interactive install cdparanoia flac python3-discid eject \
           || warn "could not install CD tools — see README (Ripping CDs)"
       else
-        warn "no known package manager — install cd-paranoia and flac manually (README: Ripping CDs)"
+        warn "no known package manager — install cd-paranoia, flac and eject manually (README: Ripping CDs)"
       fi
     else
-      warn "skipped — install cd-paranoia and flac manually to enable CD ripping (README: Ripping CDs)"
+      warn "skipped — install cd-paranoia, flac and eject manually to enable CD ripping (README: Ripping CDs)"
     fi
   fi
 

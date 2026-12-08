@@ -28,8 +28,17 @@ log() { printf '%s %s\n' "$(date -Is)" "$*" >> "$LOG"; }
 # The dashboard reads STATUS for its CD-drive light: keep it small and atomic.
 write_status() { # state detail
   local tmp="$STATUS.tmp.$$"
-  printf '{"state": "%s", "detail": "%s", "updated": %s}\n' "$1" "$2" "$(date +%s)" \
+  local detail="${2//\\/\\\\}"
+  detail="${detail//\"/\\\"}"
+  printf '{"state": "%s", "detail": "%s", "updated": %s}\n' "$1" "$detail" "$(date +%s)" \
     > "$tmp" && mv -f -- "$tmp" "$STATUS"
+}
+
+# Open the tray once a rip is complete. eject(1) is the portable way; if it
+# isn't installed the tray simply stays closed and the status says so.
+try_eject() { # drive
+  command -v eject >/dev/null 2>&1 || return 1
+  eject "$1" >> "$LOG" 2>&1
 }
 
 # Path of an optical device; prefers one that already has a disc in it.
@@ -93,8 +102,13 @@ if [[ -n "$discid" && -f "$LAST" ]]; then
   read -r last_id last_state last_ts last_att < "$LAST" || true
   if [[ "$last_id" == "$discid" ]]; then
     if [[ "$last_state" == "tagged" ]]; then
-      write_status done "disc already ripped"
-      log "disc $discid already ripped — skipping"
+      if try_eject "$drive"; then
+        write_status ejected "disc already ripped — tray ejected"
+        log "disc $discid already ripped — tray ejected"
+      else
+        write_status done "disc already ripped"
+        log "disc $discid already ripped — skipping"
+      fi
       exit 0
     fi
     att=${last_att:-0}
@@ -178,8 +192,13 @@ dest="$INBOX/$name"
 mv -- "$work" "$dest"
 n=${#wavs[@]}
 if [[ -n "$album" ]]; then
-  write_status done "ripped $n tracks: $album"
+  if try_eject "$drive"; then
+    write_status ejected "ripped $n tracks: $album — tray ejected"
+  else
+    write_status done "ripped $n tracks: $album (tray left closed)"
+  fi
 else
-  write_status done "ripped $n tracks (untagged)"
+  # Untagged: keep the disc in the tray so the next scan can retry tagging.
+  write_status done "ripped $n tracks (untagged — disc left in for retry)"
 fi
 log "done: $n tracks -> inbox/$(basename "$dest")"
