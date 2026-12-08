@@ -116,7 +116,9 @@ discarded automatically. A disc left in the tray is only ripped once (the
 disc id is remembered); if tagging failed — e.g. a transient MusicBrainz
 outage — it is retried on the next scans, up to 3 times. Once a rip is tagged
 successfully the tray is ejected automatically (an untagged rip keeps the
-disc in the tray for a retry). The dashboard's Connections panel shows the
+disc in the tray for a retry). The eject happens once per disc — if the
+drive or desktop closes the tray again on its own, the disc is left alone
+rather than ejected in a loop. The dashboard's Connections panel shows the
 drive state; the log is `$DATA_ROOT/data/cd-rip.log`. Manual rip:
 `./cd-rip.sh`.
 

@@ -20,6 +20,10 @@ DATA="$ROOT/data"
 LOG="$DATA/cd-rip.log"
 LOCK="$DATA/.cd-rip.lock"
 STATUS="$DATA/cd-rip.status"
+# Disc id of the last disc we ejected. Some drives/desktops close the tray
+# again on their own, which would make every scan eject once more; this
+# marker keeps us to one eject per disc.
+EJECT_MARK="$DATA/cd-rip.ejected"
 
 mkdir -p "$INBOX" "$STAGING" "$DATA"
 
@@ -102,7 +106,13 @@ if [[ -n "$discid" && -f "$LAST" ]]; then
   read -r last_id last_state last_ts last_att < "$LAST" || true
   if [[ "$last_id" == "$discid" ]]; then
     if [[ "$last_state" == "tagged" ]]; then
-      if try_eject "$drive"; then
+      if [[ -r "$EJECT_MARK" && "$(cat "$EJECT_MARK" 2>/dev/null)" == "$discid" ]]; then
+        # Already ejected this disc; something closed the tray again (drive
+        # firmware or the desktop). Don't fight it — leave the tray alone.
+        write_status ejected "disc already ripped — tray already ejected"
+        log "disc $discid already ripped — tray already ejected, leaving it"
+      elif try_eject "$drive"; then
+        printf '%s\n' "$discid" > "$EJECT_MARK"
         write_status ejected "disc already ripped — tray ejected"
         log "disc $discid already ripped — tray ejected"
       else
@@ -193,6 +203,7 @@ mv -- "$work" "$dest"
 n=${#wavs[@]}
 if [[ -n "$album" ]]; then
   if try_eject "$drive"; then
+    [[ -n "$discid" ]] && printf '%s\n' "$discid" > "$EJECT_MARK"
     write_status ejected "ripped $n tracks: $album — tray ejected"
   else
     write_status done "ripped $n tracks: $album (tray left closed)"
