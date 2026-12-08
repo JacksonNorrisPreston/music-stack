@@ -112,8 +112,11 @@ If the machine has an optical drive, `install.sh` sets up `cd-rip.timer`
 (`cd-paranoia` → FLAC), tagged from a MusicBrainz disc-id lookup, and dropped
 into the inbox — the normal pipeline then matches, de-duplicates and files
 it. A disc that is already in the library is detected as a duplicate and
-discarded automatically. The dashboard's Connections panel shows the drive
-state; the log is `$DATA_ROOT/data/cd-rip.log`. Manual rip: `./cd-rip.sh`.
+discarded automatically. A disc left in the tray is only ripped once (the
+disc id is remembered); if tagging failed — e.g. a transient MusicBrainz
+outage — it is retried on the next scans, up to 3 times. The dashboard's
+Connections panel shows the drive state; the log is
+`$DATA_ROOT/data/cd-rip.log`. Manual rip: `./cd-rip.sh`.
 
 Requirements: `cd-paranoia` and `flac` (installed by `install.sh` where a
 package manager is recognised). For MusicBrainz tagging, `python3-discid`

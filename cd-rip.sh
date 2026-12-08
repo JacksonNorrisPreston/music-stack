@@ -81,6 +81,32 @@ if (( size == 0 )); then
   exit 0
 fi
 
+# A disc left in the tray must not be ripped over and over: remember the
+# last disc id and skip it. Untagged rips (e.g. a transient MusicBrainz
+# outage) are retried a few times, then given up on.
+# $DATA/cd-rip.last format: <discid> <tagged|untagged> <epoch> <attempts>
+LAST="$DATA/cd-rip.last"
+
+discid=$(python3 "$(dirname "$0")/cd-rip-tag.py" --discid "$drive" 2>/dev/null) || discid=""
+att=0
+if [[ -n "$discid" && -f "$LAST" ]]; then
+  read -r last_id last_state last_ts last_att < "$LAST" || true
+  if [[ "$last_id" == "$discid" ]]; then
+    if [[ "$last_state" == "tagged" ]]; then
+      write_status done "disc already ripped"
+      log "disc $discid already ripped — skipping"
+      exit 0
+    fi
+    att=${last_att:-0}
+    if (( att >= 3 )) || (( $(date +%s) - ${last_ts:-0} < 300 )); then
+      write_status done "disc already ripped (untagged after $att tries)"
+      log "disc $discid untagged after $att tries — skipping"
+      exit 0
+    fi
+    log "disc $discid untagged previously — retrying (attempt $((att + 1)))"
+  fi
+fi
+
 # ----------------------------------------------------------------- rip ----
 
 ts=$(date +%Y%m%d-%H%M%S)
@@ -125,6 +151,15 @@ if album=$(python3 "$(dirname "$0")/cd-rip-tag.py" "$work" "$drive" 2>>"$LOG"); 
 else
   album=""
   log "tagging skipped or failed — files left untagged"
+fi
+
+# Remember the outcome so the next scan skips this disc (or retries).
+if [[ -n "$discid" ]]; then
+  if [[ -n "$album" ]]; then
+    printf '%s tagged %s 0\n' "$discid" "$(date +%s)" > "$LAST"
+  else
+    printf '%s untagged %s %s\n' "$discid" "$(date +%s)" "$((att + 1))" > "$LAST"
+  fi
 fi
 
 # --------------------------------------------------------------- inbox ----

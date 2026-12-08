@@ -2,6 +2,7 @@
 """Tag CD rips from a MusicBrainz disc-id lookup.
 
 Usage: cd-rip-tag.py <workdir> <drive>
+       cd-rip-tag.py --discid <drive>   (print the disc id, tag nothing)
 
 Expects trackNN.flac files in <workdir> (already encoded). Computes the
 MusicBrainz disc ID (python `discid` module, else the `cd-discid` binary),
@@ -76,6 +77,13 @@ def mb_lookup(disc_id: str):
 
 
 def main() -> int:
+    if len(sys.argv) == 3 and sys.argv[1] == "--discid":
+        disc_id = get_disc_id(sys.argv[2])
+        if not disc_id:
+            print("could not compute disc id", file=sys.stderr)
+            return 1
+        print(disc_id)
+        return 0
     if len(sys.argv) != 3:
         print(__doc__, file=sys.stderr)
         return 2
