@@ -42,6 +42,23 @@
   .card p { color: #8b90a0; font-size: .88rem; line-height: 1.4; }
   .card .port { color: #5b8cff; font-size: .8rem; font-family: monospace; }
 
+  /* ---- status lights ---- */
+  .dot {
+    display: inline-block; width: 10px; height: 10px; border-radius: 50%;
+    background: #565b6b; margin-left: .45rem; vertical-align: middle;
+  }
+  .dot.ok   { background: #7fc97f; box-shadow: 0 0 6px rgba(127, 201, 127, .7); }
+  .dot.warn { background: #d9a05b; box-shadow: 0 0 6px rgba(217, 160, 91, .7); }
+  .dot.down { background: #e07a7a; box-shadow: 0 0 6px rgba(224, 122, 122, .7); }
+  .conn-list { list-style: none; }
+  .conn-list li {
+    display: flex; align-items: center; gap: .6rem;
+    font-size: .9rem; padding: .45rem 0; border-bottom: 1px solid #232733;
+  }
+  .conn-list li:last-child { border-bottom: none; }
+  .conn-list .dot { margin-left: 0; flex: none; }
+  .conn-list .detail { color: #8b90a0; font-size: .8rem; margin-left: auto; font-family: monospace; }
+
   /* ---- import drop zone ---- */
   .panel {
     width: 100%;
@@ -135,19 +152,28 @@
     </div>
   </section>
 
+  <section class="panel">
+    <h2>Connections</h2>
+    <p class="hint">Live probes from the dashboard container. Gray means not checked yet.</p>
+    <ul class="conn-list">
+      <li><span class="dot" id="conn-slskd"></span>Soulseek (via slskd)<span class="detail" id="conn-slskd-detail"></span></li>
+      <li><span class="dot" id="conn-watcher"></span>Inbox watcher (timer)<span class="detail" id="conn-watcher-detail"></span></li>
+    </ul>
+  </section>
+
   <nav class="grid">
     <a class="card" id="navidrome" href="#">
-      <h2>Navidrome</h2>
+      <h2>Navidrome<span class="dot" id="navidrome-dot"></span></h2>
       <p>Stream and browse your library. Create the admin user on first visit.</p>
       <span class="port" id="navidrome-port"></span>
     </a>
     <a class="card" id="soulbeet" href="#">
-      <h2>Soulbeet</h2>
+      <h2>Soulbeet<span class="dot" id="soulbeet-dot"></span></h2>
       <p>Search and download music; beets tags and files it into the library.</p>
       <span class="port" id="soulbeet-port"></span>
     </a>
     <a class="card" id="slskd" href="#">
-      <h2>slskd</h2>
+      <h2>slskd<span class="dot" id="slskd-dot"></span></h2>
       <p>Soulseek client: downloads, shares, chat and user info.</p>
       <span class="port" id="slskd-port"></span>
     </a>
@@ -229,6 +255,32 @@
   }
   refreshStatus();
   setInterval(refreshStatus, 10000);
+
+  // ---- service health lights ----
+  function setDot(id, state) {
+    const el = $(id);
+    if (el) el.className = "dot" + (state ? " " + state : "");
+  }
+  async function refreshHealth() {
+    try {
+      const r = await fetch("/api/health", { cache: "no-store" });
+      if (!r.ok) return;
+      const h = await r.json();
+      for (const svc of ["navidrome", "soulbeet", "slskd"]) {
+        if (h[svc]) setDot(svc + "-dot", h[svc].status);
+      }
+      if (h.slskd) {
+        setDot("conn-slskd", h.slskd.status);
+        $("conn-slskd-detail").textContent = h.slskd.detail || "";
+      }
+      if (h.inbox_watcher) {
+        setDot("conn-watcher", h.inbox_watcher.status);
+        $("conn-watcher-detail").textContent = h.inbox_watcher.detail || "";
+      }
+    } catch (e) { /* server briefly down; retry next tick */ }
+  }
+  refreshHealth();
+  setInterval(refreshHealth, 10000);
 
   // ---- uploads ----
   const dz = $("dropzone"), fi = $("fileinput");

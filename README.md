@@ -65,6 +65,11 @@ slskd, plus a drag-and-drop import zone (see below). Links are built from the
 hostname you used, so it works the same from localhost, the LAN IP, or a
 Tailscale name.
 
+The service cards carry live status lights, probed by the dashboard itself:
+slskd/Soulbeet/Navidrome up-or-down, the Soulseek connection state (via
+slskd's API), and whether the inbox watcher timer is still scanning (it
+heartbeats a lock file under `DATA_ROOT/data` every ~30s).
+
 The dashboard has **no authentication** — fine for LAN/tailnet use, but add a
 token before exposing it anywhere else.
 

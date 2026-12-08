@@ -12,10 +12,20 @@ services:
     build: ./dashboard
     container_name: music-dashboard
     restart: unless-stopped
+    environment:
+      # Service health probes (GET /api/health). SLSKD_API_KEY lets the
+      # dashboard read slskd's Soulseek connection state.
+      SLSKD_URL: http://slskd:5030
+      SLSKD_API_KEY: ${SLSKD_API_KEY:?set SLSKD_API_KEY in .env}
+      SOULBEET_URL: http://soulbeet:9765
+      NAVIDROME_URL: http://navidrome:4533
+      HOSTDATA_DIR: /hostdata
     volumes:
       - ./dashboard:/srv/dashboard:ro
       - ${DATA_ROOT:?set DATA_ROOT in .env}/inbox:/inbox
       - ${DATA_ROOT:?set DATA_ROOT in .env}/needs-attention:/needs-attention
+      # Read-only: used only to stat .inbox-import.lock (timer heartbeat).
+      - ${DATA_ROOT:?set DATA_ROOT in .env}/data:/hostdata:ro
     ports:
       - "${DASHBOARD_PORT:-8080}:8080"
 

@@ -1,19 +1,37 @@
-"""Dashboard server: static page + inbox upload/status API.
+"""Dashboard server: static page + inbox upload/status API + service health.
 
 Serves dashboard/index.html, accepts music drops (POST /api/upload) into the
-inbox folder that inbox-import.timer watches, and reports what is pending
-(GET /api/status). Runs inside the `dashboard` container; /inbox and
-/needs-attention are bind mounts from DATA_ROOT.
+inbox folder that inbox-import.timer watches, reports what is pending
+(GET /api/status), and probes the other stack services (GET /api/health).
+Runs inside the `dashboard` container; /inbox, /needs-attention and /hostdata
+are bind mounts from DATA_ROOT.
 """
+import json
 import os
 import re
 import time
+import urllib.error
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 
 from flask import Flask, abort, jsonify, request, send_from_directory
 
 INBOX = os.environ.get("INBOX_DIR", "/inbox")
 NEEDS = os.environ.get("NEEDS_DIR", "/needs-attention")
 STATIC = os.environ.get("STATIC_DIR", "/srv/dashboard")
+HOSTDATA = os.environ.get("HOSTDATA_DIR", "/hostdata")
+
+# Service URLs (compose service names on the shared network) and the slskd
+# API key needed to read its server state.
+SLSKD_URL = os.environ.get("SLSKD_URL", "http://slskd:5030")
+SLSKD_API_KEY = os.environ.get("SLSKD_API_KEY", "")
+SOULBEET_URL = os.environ.get("SOULBEET_URL", "http://soulbeet:9765")
+NAVIDROME_URL = os.environ.get("NAVIDROME_URL", "http://navidrome:4533")
+
+CHECK_TIMEOUT = 2.5      # seconds per probe
+CHECK_CACHE_SECS = 5     # don't re-probe more often than this
+WATCHER_FRESH_SECS = 120  # lock touched within this => timer alive
+WATCHER_STALE_SECS = 600  # older than this => timer presumed dead
 
 app = Flask(__name__)
 # Album zips can be large; stream uploads straight to disk.
@@ -77,6 +95,85 @@ def status():
         "needs_attention": listing(NEEDS),
         "server_time": int(time.time()),
     })
+
+
+# ---- service health probes -------------------------------------------
+
+def http_get(url: str, headers: dict | None = None, timeout: float = CHECK_TIMEOUT):
+    """GET url; return (status, body[:4096]). Any HTTP response (even 4xx/5xx)
+    means the server is alive; network failure returns (None, b"")."""
+    req = urllib.request.Request(url, headers=headers or {})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return r.status, r.read(4096)
+    except urllib.error.HTTPError as e:
+        return e.code, b""
+    except Exception:
+        return None, b""
+
+
+def check_http_up(url: str) -> dict:
+    status, _ = http_get(url + "/")
+    if status is None:
+        return {"status": "down", "detail": "no response"}
+    return {"status": "ok", "detail": "up"}
+
+
+def check_slskd() -> dict:
+    """slskd up, and is it connected + logged in to Soulseek?"""
+    status, body = http_get(SLSKD_URL + "/api/v0/server", {"X-API-Key": SLSKD_API_KEY})
+    if status is None:
+        return {"status": "down", "detail": "no response"}
+    if status == 401:
+        return {"status": "warn", "detail": "up, but API key rejected"}
+    if status != 200:
+        return {"status": "warn", "detail": f"up, HTTP {status}"}
+    try:
+        info = json.loads(body)
+    except (ValueError, TypeError):
+        return {"status": "warn", "detail": "up, unexpected response"}
+    state = info.get("state", "?")
+    if info.get("isConnected") and info.get("isLoggedIn"):
+        return {"status": "ok", "detail": state}
+    return {"status": "warn", "detail": state}
+
+
+def check_inbox_watcher() -> dict:
+    """inbox-import.timer touches $DATA_ROOT/data/.inbox-import.lock on every
+    scan (every ~30s), so its mtime is a heartbeat for the whole pipeline."""
+    lock = os.path.join(HOSTDATA, ".inbox-import.lock")
+    try:
+        age = time.time() - os.stat(lock).st_mtime
+    except OSError:
+        return {"status": "unknown", "detail": "no scan yet"}
+    age = int(age)
+    if age <= WATCHER_FRESH_SECS:
+        return {"status": "ok", "detail": f"last scan {age}s ago"}
+    if age <= WATCHER_STALE_SECS:
+        return {"status": "warn", "detail": f"last scan {age // 60}m ago"}
+    return {"status": "down", "detail": f"last scan {age // 3600}h ago"}
+
+
+_health_cache: dict = {"ts": 0.0, "data": None}
+
+
+@app.get("/api/health")
+def health():
+    now = time.time()
+    cached = _health_cache["data"]
+    if cached and now - _health_cache["ts"] < CHECK_CACHE_SECS:
+        return jsonify(cached)
+    with ThreadPoolExecutor(max_workers=4) as ex:
+        results = {
+            "slskd": ex.submit(check_slskd),
+            "soulbeet": ex.submit(check_http_up, SOULBEET_URL),
+            "navidrome": ex.submit(check_http_up, NAVIDROME_URL),
+            "inbox_watcher": ex.submit(check_inbox_watcher),
+        }
+        data = {k: f.result() for k, f in results.items()}
+    data["server_time"] = int(now)
+    _health_cache.update(ts=now, data=data)
+    return jsonify(data)
 
 
 @app.post("/api/upload")
