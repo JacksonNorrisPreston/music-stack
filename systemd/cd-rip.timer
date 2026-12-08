@@ -1,0 +1,11 @@
+[Unit]
+Description=Periodically check the optical drive for a new disc
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=30s
+AccuracySec=5s
+Unit=cd-rip.service
+
+[Install]
+WantedBy=timers.target

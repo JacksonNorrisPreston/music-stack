@@ -67,8 +67,9 @@ Tailscale name.
 
 The service cards carry live status lights, probed by the dashboard itself:
 slskd/Soulbeet/Navidrome up-or-down, the Soulseek connection state (via
-slskd's API), and whether the inbox watcher timer is still scanning (it
-heartbeats a lock file under `DATA_ROOT/data` every ~30s).
+slskd's API), whether the inbox watcher timer is still scanning (it
+heartbeats a lock file under `DATA_ROOT/data` every ~30s), and the CD-drive
+state (no drive / no disc / ripping / done / error, see below).
 
 The dashboard has **no authentication** — fine for LAN/tailnet use, but add a
 token before exposing it anywhere else.
@@ -103,6 +104,22 @@ systemctl --user status inbox-import.timer   # watcher status
 systemctl --user list-timers                 # next run
 tail -f "$DATA_ROOT/data/inbox-import.log"   # import log
 ```
+
+## Ripping CDs
+
+If the machine has an optical drive, `install.sh` sets up `cd-rip.timer`
+(every 30s): insert a disc and within half a minute it is ripped losslessly
+(`cd-paranoia` → FLAC), tagged from a MusicBrainz disc-id lookup, and dropped
+into the inbox — the normal pipeline then matches, de-duplicates and files
+it. A disc that is already in the library is detected as a duplicate and
+discarded automatically. The dashboard's Connections panel shows the drive
+state; the log is `$DATA_ROOT/data/cd-rip.log`. Manual rip: `./cd-rip.sh`.
+
+Requirements: `cd-paranoia` and `flac` (installed by `install.sh` where a
+package manager is recognised). For MusicBrainz tagging, `python3-discid`
+(or `cd-discid`) — without them the rip is left untagged and beets may not
+be able to match it, in which case it lands in `needs-attention/` like any
+other unmatched item.
 
 ## First-run setup
 

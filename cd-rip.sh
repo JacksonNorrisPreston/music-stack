@@ -1,0 +1,150 @@
+#!/usr/bin/env bash
+# One scan of the optical drive: if a disc is present, rip it losslessly
+# (cd-paranoia -> FLAC), tag it from a MusicBrainz disc-id lookup, and drop
+# the result into the inbox, where the normal import pipeline matches,
+# de-duplicates and files it. Driven by systemd/cd-rip.timer; safe to run
+# manually. A lock file prevents overlapping rips (a full CD takes minutes).
+#
+# Dependencies: cd-paranoia, flac. Optional but recommended: python3 with the
+# discid module, or the cd-discid binary — without them the rip is left
+# untagged and beets may not be able to match it (see README: Ripping CDs).
+set -uo pipefail
+cd "$(dirname "$0")"
+
+# Load .env (DATA_ROOT etc.) if present.
+if [[ -f .env ]]; then set -a; source .env; set +a; fi
+ROOT="${DATA_ROOT:-$HOME/music-stack}"
+INBOX="$ROOT/inbox"
+STAGING="$ROOT/downloads/.staging"
+DATA="$ROOT/data"
+LOG="$DATA/cd-rip.log"
+LOCK="$DATA/.cd-rip.lock"
+STATUS="$DATA/cd-rip.status"
+
+mkdir -p "$INBOX" "$STAGING" "$DATA"
+
+log() { printf '%s %s\n' "$(date -Is)" "$*" >> "$LOG"; }
+
+# The dashboard reads STATUS for its CD-drive light: keep it small and atomic.
+write_status() { # state detail
+  local tmp="$STATUS.tmp.$$"
+  printf '{"state": "%s", "detail": "%s", "updated": %s}\n' "$1" "$2" "$(date +%s)" \
+    > "$tmp" && mv -f -- "$tmp" "$STATUS"
+}
+
+# Path of an optical device; prefers one that already has a disc in it.
+find_drive() {
+  local devices=() d best="" size x
+  if command -v lsblk >/dev/null 2>&1; then
+    while read -r d; do devices+=("/dev/$d"); done \
+      < <(lsblk -ln -o NAME,TYPE 2>/dev/null | awk '$2 == "rom" {print $1}')
+  fi
+  if (( ${#devices[@]} == 0 )); then
+    for x in /sys/class/scsi_cd/*; do
+      [[ -e "$x" ]] && devices+=("/dev/$(basename "$x")")
+    done
+  fi
+  for d in "${devices[@]}"; do
+    [[ -b "$d" ]] || continue
+    size=$(blockdev --getsize64 "$d" 2>/dev/null || echo 0)
+    if (( size > 0 )); then printf '%s' "$d"; return 0; fi
+    [[ -z "$best" ]] && best="$d"
+  done
+  [[ -n "$best" ]] && { printf '%s' "$best"; return 0; }
+  return 1
+}
+
+# ---------------------------------------------------------------- scan ----
+
+exec 9>"$LOCK"
+if ! flock -n 9; then
+  log "previous rip still running; skipping"
+  exit 0
+fi
+
+for tool in cd-paranoia flac; do
+  command -v "$tool" >/dev/null 2>&1 || {
+    write_status error "$tool not installed"
+    log "$tool not installed — see README (Ripping CDs)"
+    exit 1
+  }
+done
+
+drive=$(find_drive) || {
+  write_status no_drive "no optical drive found"
+  exit 0
+}
+
+size=$(blockdev --getsize64 "$drive" 2>/dev/null || echo 0)
+if (( size == 0 )); then
+  write_status no_disc "no disc in $drive"
+  exit 0
+fi
+
+# ----------------------------------------------------------------- rip ----
+
+ts=$(date +%Y%m%d-%H%M%S)
+work="$STAGING/cd-rip-$ts"
+mkdir -p "$work"
+write_status ripping "ripping $drive"
+log "=== disc in $drive -> $work"
+
+cd "$work" || exit 1
+if ! cd-paranoia -B -w -q -d "$drive" >> "$LOG" 2>&1; then
+  write_status error "cd-paranoia failed (see log)"
+  log "cd-paranoia FAILED"
+  cd .. && rm -rf -- "$work"
+  exit 1
+fi
+
+shopt -s nullglob
+wavs=(track*.cdda.wav)
+if (( ${#wavs[@]} == 0 )); then
+  write_status error "no audio tracks ripped (data disc?)"
+  log "no audio tracks ripped"
+  cd .. && rm -rf -- "$work"
+  exit 1
+fi
+
+for w in "${wavs[@]}"; do
+  if ! flac -s "$w" >> "$LOG" 2>&1; then
+    write_status error "flac encoding failed (see log)"
+    log "flac FAILED on $w"
+    cd .. && rm -rf -- "$work"
+    exit 1
+  fi
+done
+rm -f -- "${wavs[@]}"
+for f in track*.cdda.flac; do mv -- "$f" "${f%.cdda.flac}.flac"; done
+
+# ----------------------------------------------------------------- tag ----
+
+album=""
+if album=$(python3 "$(dirname "$0")/cd-rip-tag.py" "$work" "$drive" 2>>"$LOG"); then
+  :
+else
+  album=""
+  log "tagging skipped or failed — files left untagged"
+fi
+
+# --------------------------------------------------------------- inbox ----
+
+# Name the drop after the album when we know it, so the dashboard listing is
+# readable; beets renames it properly once imported.
+name="cd-rip-$ts"
+if [[ -n "$album" ]]; then
+  slug=$(printf '%s' "$album" | tr -c 'A-Za-z0-9 .&- ' '_' | tr -s ' ' \
+         | sed 's/^ *//; s/ *$//' | cut -c1-80)
+  [[ -n "$slug" ]] && name="$slug"
+fi
+dest="$INBOX/$name"
+[[ -e "$dest" ]] && dest="$INBOX/$name ($ts)"
+
+mv -- "$work" "$dest"
+n=${#wavs[@]}
+if [[ -n "$album" ]]; then
+  write_status done "ripped $n tracks: $album"
+else
+  write_status done "ripped $n tracks (untagged)"
+fi
+log "done: $n tracks -> inbox/$(basename "$dest")"

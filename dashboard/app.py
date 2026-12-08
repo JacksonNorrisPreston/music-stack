@@ -32,6 +32,7 @@ CHECK_TIMEOUT = 2.5      # seconds per probe
 CHECK_CACHE_SECS = 5     # don't re-probe more often than this
 WATCHER_FRESH_SECS = 120  # lock touched within this => timer alive
 WATCHER_STALE_SECS = 600  # older than this => timer presumed dead
+CD_STALE_SECS = 180       # cd-rip.status untouched within this => timer dead
 
 app = Flask(__name__)
 # Album zips can be large; stream uploads straight to disk.
@@ -154,6 +155,34 @@ def check_inbox_watcher() -> dict:
     return {"status": "down", "detail": f"last scan {age // 3600}h ago"}
 
 
+def check_cd_rip() -> dict:
+    """cd-rip.timer rewrites $DATA_ROOT/data/cd-rip.status on every scan
+    (no drive / no disc / ripping / done / error)."""
+    try:
+        with open(os.path.join(HOSTDATA, "cd-rip.status")) as f:
+            info = json.load(f)
+    except (OSError, ValueError):
+        return {"status": "unknown", "detail": "no data"}
+    state = str(info.get("state", "?"))
+    detail = str(info.get("detail", ""))
+    try:
+        age = time.time() - float(info.get("updated", 0))
+    except (TypeError, ValueError):
+        age = 1e9
+    if state == "ripping":
+        # A rip runs for many minutes; only call it stale if it never moves.
+        return {"status": "ok" if age < 3600 else "warn", "detail": detail or "ripping"}
+    if age > CD_STALE_SECS:
+        return {"status": "warn", "detail": f"stale ({int(age) // 60}m): {detail}"}
+    if state == "error":
+        return {"status": "down", "detail": detail}
+    if state in ("no_drive", "no_disc"):
+        return {"status": "unknown", "detail": detail}
+    if state == "done":
+        return {"status": "ok", "detail": detail}
+    return {"status": "unknown", "detail": detail}
+
+
 _health_cache: dict = {"ts": 0.0, "data": None}
 
 
@@ -163,12 +192,13 @@ def health():
     cached = _health_cache["data"]
     if cached and now - _health_cache["ts"] < CHECK_CACHE_SECS:
         return jsonify(cached)
-    with ThreadPoolExecutor(max_workers=4) as ex:
+    with ThreadPoolExecutor(max_workers=5) as ex:
         results = {
             "slskd": ex.submit(check_slskd),
             "soulbeet": ex.submit(check_http_up, SOULBEET_URL),
             "navidrome": ex.submit(check_http_up, NAVIDROME_URL),
             "inbox_watcher": ex.submit(check_inbox_watcher),
+            "cd_rip": ex.submit(check_cd_rip),
         }
         data = {k: f.result() for k, f in results.items()}
     data["server_time"] = int(now)

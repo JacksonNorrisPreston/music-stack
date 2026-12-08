@@ -99,6 +99,66 @@ else
   warn "no systemd user session — the inbox watcher was not installed. Start it manually with: ./inbox-import.sh (or a cron job)"
 fi
 
+# ---------------------------------------------------------- CD ripper -----
+
+# Optional: watch the optical drive and rip discs into the inbox (cd-rip.sh).
+# Only installed when a CD drive is present. Needs cd-paranoia + flac;
+# MusicBrainz tagging (recommended) also needs python3-discid or cd-discid.
+cd_drive=""
+if command -v lsblk >/dev/null 2>&1; then
+  cd_drive=$(lsblk -ln -o NAME,TYPE 2>/dev/null | awk '$2 == "rom" {print "/dev/" $1; exit}')
+fi
+if [[ -z "$cd_drive" ]]; then
+  for x in /sys/class/scsi_cd/*; do
+    [[ -e "$x" ]] && { cd_drive="/dev/$(basename "$x")"; break; }
+  done
+fi
+
+if [[ -z "$cd_drive" ]]; then
+  log "no optical drive — skipping the CD ripper"
+else
+  log "optical drive detected: $cd_drive"
+  if ! command -v cd-paranoia >/dev/null 2>&1 || ! command -v flac >/dev/null 2>&1; then
+    do_install="y"
+    if [[ -t 0 ]]; then
+      read -r -p "Install CD ripping tools (cdparanoia, flac, python-discid)? [Y/n] " do_install
+    fi
+    if [[ "$do_install" != [nN]* ]]; then
+      if command -v pacman >/dev/null 2>&1; then
+        sudo pacman -S --needed --noconfirm cdparanoia flac python-discid \
+          || warn "could not install CD tools — see README (Ripping CDs)"
+      elif command -v apt-get >/dev/null 2>&1; then
+        sudo apt-get install -y cdparanoia flac python3-discid \
+          || warn "could not install CD tools — see README (Ripping CDs)"
+      elif command -v dnf >/dev/null 2>&1; then
+        sudo dnf install -y cdparanoia flac python3-discid \
+          || sudo dnf install -y libcdio-paranoia flac python3-discid \
+          || warn "could not install CD tools — see README (Ripping CDs)"
+      elif command -v zypper >/dev/null 2>&1; then
+        sudo zypper --non-interactive install cdparanoia flac python3-discid \
+          || warn "could not install CD tools — see README (Ripping CDs)"
+      else
+        warn "no known package manager — install cd-paranoia and flac manually (README: Ripping CDs)"
+      fi
+    else
+      warn "skipped — install cd-paranoia and flac manually to enable CD ripping (README: Ripping CDs)"
+    fi
+  fi
+
+  if command -v cd-paranoia >/dev/null 2>&1 && command -v flac >/dev/null 2>&1 \
+     && command -v systemctl >/dev/null 2>&1 && systemctl --user daemon-reload >/dev/null 2>&1; then
+    log "installing the cd-rip timer"
+    install -d "$HOME/.config/systemd/user"
+    for unit in cd-rip.service cd-rip.timer; do
+      sed "s|__REPO_DIR__|$PWD|g" "systemd/$unit" > "$HOME/.config/systemd/user/$unit"
+    done
+    systemctl --user daemon-reload
+    systemctl --user enable --now cd-rip.timer >/dev/null 2>&1 \
+      && log "cd-rip.timer enabled (every 30s)" \
+      || warn "could not enable cd-rip.timer — start it with: systemctl --user enable --now cd-rip.timer"
+  fi
+fi
+
 # ------------------------------------------------------------- launch -----
 
 log "starting the stack"

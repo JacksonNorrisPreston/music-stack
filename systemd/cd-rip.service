@@ -1,0 +1,7 @@
+[Unit]
+Description=Rip a CD from the optical drive into the music inbox
+Documentation=file://__REPO_DIR__/README.md
+
+[Service]
+Type=oneshot
+ExecStart=__REPO_DIR__/cd-rip.sh
