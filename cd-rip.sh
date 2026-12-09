@@ -107,10 +107,10 @@ if [[ -n "$discid" && -f "$LAST" ]]; then
   if [[ "$last_id" == "$discid" ]]; then
     if [[ "$last_state" == "tagged" ]]; then
       if [[ -r "$EJECT_MARK" && "$(cat "$EJECT_MARK" 2>/dev/null)" == "$discid" ]]; then
-        # Already ejected this disc; something closed the tray again (drive
-        # firmware or the desktop). Don't fight it — leave the tray alone.
-        write_status ejected "disc already ripped — tray already ejected"
-        log "disc $discid already ripped — tray already ejected, leaving it"
+        # Already ejected this disc; the drive firmware closed the tray
+        # again on its own. Don't fight it — leave the disc in the drive.
+        write_status done "disc already ripped — left in drive"
+        log "disc $discid already ripped — tray re-closed, leaving it"
       elif try_eject "$drive"; then
         printf '%s\n' "$discid" > "$EJECT_MARK"
         write_status ejected "disc already ripped — tray ejected"
