@@ -47,11 +47,13 @@ gen_secret() {
   fi
 }
 
+first_run=0
 if [[ -f "$ENV_FILE" ]]; then
   log "existing $ENV_FILE found — keeping its values"
   # shellcheck disable=SC1090
   source "$ENV_FILE"
 else
+  first_run=1
   log "creating $ENV_FILE"
   soulseek_user=""
   soulseek_pass=""
@@ -70,9 +72,11 @@ SLSKD_WEB_PASS=$(gen_secret)
 SOULSEEK_USER=$soulseek_user
 SOULSEEK_PASS=$soulseek_pass
 TZ=${TZ:-UTC}
+# Set to 0 to hide the copyable .env values on the dashboard /setup page.
+#SETUP_SHOW_SECRETS=1
 EOF
   chmod 600 "$ENV_FILE"
-  [[ -n "$soulseek_user" ]] || warn "no Soulseek credentials set — slskd will not connect until you add SOULSEEK_USER/SOULSEEK_PASS to $ENV_FILE and restart."
+  [[ -n "$soulseek_user" ]] || warn "no Soulseek credentials yet — the stack still starts; add SOULSEEK_USER/SOULSEEK_PASS to $ENV_FILE and run 'docker compose up -d slskd' (the dashboard's Setup & Help page walks you through it)."
 fi
 
 # ------------------------------------------------------------- storage ----
@@ -162,10 +166,23 @@ fi
 
 # ------------------------------------------------------------- launch -----
 
-log "starting the stack"
-docker compose up -d
+# The inbox/CD timers are systemd *user* units: they stop when you log out
+# unless lingering is enabled for this user.
+if command -v systemctl >/dev/null 2>&1 && command -v loginctl >/dev/null 2>&1; then
+  linger="$(loginctl show-user "${USER:-$(id -un)}" -p Linger --value 2>/dev/null || true)"
+  if [[ "$linger" != "yes" ]]; then
+    warn "systemd user timers stop when you log out — enable lingering once: sudo loginctl enable-linger ${USER:-$(id -un)}"
+  fi
+fi
+
+# --build refreshes the locally built dashboard image when dashboard/ changed.
+log "starting the stack (rebuilds the dashboard image)"
+docker compose up -d --build
 
 # ------------------------------------------------------------ health ------
+
+failed_file="$(mktemp)"
+trap 'rm -f "$failed_file"' EXIT
 
 wait_for() { # name url
   local name="$1" url="$2" i
@@ -177,6 +194,7 @@ wait_for() { # name url
     sleep 2
   done
   warn "$name did not answer at $url within 2 minutes — check: docker compose logs $name"
+  echo "$name" >> "$failed_file"
 }
 
 if command -v curl >/dev/null 2>&1; then
@@ -190,25 +208,46 @@ else
   warn "skipping health checks (no curl) — verify with: docker compose ps"
 fi
 
+services_failed=0
+if [[ -s "$failed_file" ]]; then
+  services_failed=1
+  warn "not answering yet: $(tr '\n' ' ' < "$failed_file") — inspect with: docker compose ps && docker compose logs"
+fi
+
 # ------------------------------------------------------------- summary ----
 
+dash_port="${DASHBOARD_PORT:-8080}"
+dash_url="http://localhost:$dash_port/"
+setup_url="http://localhost:$dash_port/setup"
 lan_ip="$(hostname -I 2>/dev/null | awk '{print $1}')"
 echo
-log "music-stack is running. Open the dashboard:"
+if (( services_failed )); then
+  log "music-stack started, but some services are not answering yet."
+else
+  log "music-stack is running. Open the dashboard:"
+fi
 echo
-echo "  local:   http://localhost:${DASHBOARD_PORT:-8080}/"
-[[ -n "$lan_ip" ]] && echo "  LAN:     http://$lan_ip:${DASHBOARD_PORT:-8080}/"
+echo "  local:   $dash_url"
+[[ -n "$lan_ip" ]] && echo "  LAN:     http://$lan_ip:$dash_port/"
 echo
-echo "First-run setup:"
-echo "  Navidrome: create the admin user at http://localhost:${NAVIDROME_PORT:-4533}/"
-echo "  Soulbeet:  sign in at http://localhost:${SOULBEET_PORT:-9765}/ (admin/admin, then it"
-echo "             forces a password change), then in Settings -> Config set the slskd URL to"
-echo "             http://slskd:5030 and the API key to SLSKD_API_KEY in $ENV_FILE;"
-echo "             in Settings -> Library add the folder /music."
+echo "First-run setup: open $setup_url"
+echo "  A live checklist (turns green as you go) and copy buttons for the values you need:"
+echo "  slskd URL http://slskd:5030, the API key from $ENV_FILE, and the slskd web login."
+echo "  Service UIs: Navidrome :${NAVIDROME_PORT:-4533}   Soulbeet :${SOULBEET_PORT:-9765}   slskd :${SLSKD_PORT:-5030}"
+echo "  (Soulbeet starts as admin/admin and forces a password change on first login.)"
 echo
-echo "The dashboard (port ${DASHBOARD_PORT:-8080}) also has a drag-and-drop import: drop music"
-echo "on it and it lands in $DATA_ROOT/inbox, tagged and filed automatically within ~30s."
-echo "Music that beets cannot match lands in $DATA_ROOT/needs-attention/."
+echo "Drag-and-drop import: drop music on the dashboard and it lands in $DATA_ROOT/inbox,"
+echo "tagged and filed automatically within ~30s. Music that beets cannot match lands in"
+echo "$DATA_ROOT/needs-attention/."
 echo
 echo "Remote listening: install Tailscale on this machine and your phone, then use"
-echo "  http://<tailnet-name>:${DASHBOARD_PORT:-8080}/ and point a Subsonic app at port ${NAVIDROME_PORT:-4533}."
+echo "  http://<tailnet-name>:$dash_port/ and point a Subsonic app at port ${NAVIDROME_PORT:-4533}."
+
+# On a fresh local install, open the setup page for the user (desktop only).
+if [[ "$first_run" == 1 && -t 1 && -z "${NO_OPEN:-}" && -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]] \
+   && command -v xdg-open >/dev/null 2>&1; then
+  log "opening $setup_url in your browser"
+  (xdg-open "$setup_url" >/dev/null 2>&1 &) || true
+fi
+
+exit "$services_failed"

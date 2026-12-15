@@ -112,7 +112,26 @@
   .status-cols .empty { color: #565b6b; font-size: .85rem; font-style: italic; }
   .status-cols h3.warn { color: #d9a05b; }
 
+  .banner {
+    display: none;
+    width: 100%;
+    max-width: 820px;
+    border: 1px solid #3d63c9;
+    background: rgba(91, 140, 255, .1);
+    border-radius: 10px;
+    padding: .8rem 1rem;
+    color: #cdd8ff;
+    font-size: .88rem;
+    line-height: 1.4;
+    text-decoration: none;
+  }
+  .banner.show { display: block; }
+  a.banner:hover { border-color: #5b8cff; }
+  .banner.error { border-color: #6a3232; background: rgba(224, 122, 122, .1); color: #f0b4b4; }
+
   footer { color: #565b6b; font-size: .8rem; }
+  footer a { color: #5b8cff; text-decoration: none; }
+  footer a:hover { text-decoration: underline; }
 </style>
 </head>
 <body>
@@ -120,6 +139,8 @@
     <h1>&#9835; Music Stack</h1>
     <p class="sub">Soulseek &rarr; Soulbeet &rarr; library &rarr; streaming</p>
   </header>
+
+  <a class="banner" id="setup-banner" href="/setup"></a>
 
   <section class="panel">
     <h2>Import music</h2>
@@ -188,19 +209,73 @@
       <p>Admin console: devices, tailnet name and ACLs for remote access.</p>
       <span class="port">tailscale.com</span>
     </a>
+    <a class="card" href="/setup">
+      <h2>Setup &amp; Help</h2>
+      <p>First-run checklist, copyable setup values, and how-to guides for the whole stack.</p>
+      <span class="port">/setup</span>
+    </a>
   </nav>
 
-  <footer>Links follow the host you opened this page from (localhost, LAN or tailnet).</footer>
+  <footer>
+    Links follow the host you opened this page from (localhost, LAN or tailnet).<br>
+    New here? <a href="/setup">Setup &amp; Help</a>
+  </footer>
 
 <script>
-  // Ports match the defaults in docker-compose.yml / .env.
+  // Defaults match docker-compose.yml / .env; GET /api/config overrides them
+  // with the ports from .env so a port override keeps these links correct.
   const ports = { navidrome: 4533, soulbeet: 9765, slskd: 5030 };
   const host = location.hostname || "localhost";
-  for (const [id, port] of Object.entries(ports)) {
-    const a = document.getElementById(id);
-    a.href = `http://${host}:${port}/`;
-    document.getElementById(id + "-port").textContent = `port ${port}`;
+  function applyPorts(p) {
+    Object.assign(ports, p || {});
+    for (const [id, port] of Object.entries(ports)) {
+      const a = document.getElementById(id);
+      if (!a) continue; // skips dashboard / slskd_peer (no card)
+      a.href = `http://${host}:${port}/`;
+      document.getElementById(id + "-port").textContent = `port ${port}`;
+    }
   }
+  applyPorts();
+
+  // ---- first-run setup banner ----
+  let dashboardStale = false;
+  function showStale(hint) {
+    dashboardStale = true;
+    const b = document.getElementById("setup-banner");
+    b.className = "banner error show";
+    b.removeAttribute("href");
+    b.setAttribute("role", "alert");
+    b.textContent = hint;
+  }
+  async function refreshSetup() {
+    if (dashboardStale) return;
+    try {
+      const r = await fetch("/api/setup", { cache: "no-store" });
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      const s = await r.json();
+      const b = document.getElementById("setup-banner");
+      if (s.complete) { b.classList.remove("show"); return; }
+      const left = s.required_total - s.required_done;
+      b.href = "/setup";
+      b.className = "banner show";
+      b.textContent = `First-run setup: ${left} step${left === 1 ? "" : "s"} left \u2014 ` +
+        `open Setup & Help \u2192`;
+    } catch (e) { /* server briefly down; retry next tick */ }
+  }
+  (async () => {
+    try {
+      const r = await fetch("/api/config", { cache: "no-store" });
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      applyPorts((await r.json()).ports);
+      refreshSetup();
+      setInterval(refreshSetup, 15000);
+    } catch (e) {
+      // More likely than a transient error: the bind-mounted page is newer
+      // than the dashboard container image. app.py is baked into the image.
+      showStale("Dashboard container is out of date \u2014 on the server run: " +
+        "docker compose up -d --build dashboard");
+    }
+  })();
 
   // ---- helpers ----
   const $ = (id) => document.getElementById(id);

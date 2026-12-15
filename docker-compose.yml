@@ -20,6 +20,22 @@ services:
       SOULBEET_URL: http://soulbeet:9765
       NAVIDROME_URL: http://navidrome:4533
       HOSTDATA_DIR: /hostdata
+      # Host-exposed ports: the dashboard builds its links from these so
+      # overriding a port in .env keeps every link and the setup page right.
+      DASHBOARD_PORT: ${DASHBOARD_PORT:-8080}
+      NAVIDROME_PORT: ${NAVIDROME_PORT:-4533}
+      SOULBEET_PORT: ${SOULBEET_PORT:-9765}
+      SLSKD_PORT: ${SLSKD_PORT:-5030}
+      SLSKD_PEER_PORT: ${SLSKD_PEER_PORT:-50300}
+      # Setup/help page values (display only; Soulseek password stays out).
+      DATA_ROOT: ${DATA_ROOT:?set DATA_ROOT in .env}
+      SLSKD_WEB_USER: ${SLSKD_WEB_USER:-slskd}
+      SLSKD_WEB_PASS: ${SLSKD_WEB_PASS:-}
+      SOULSEEK_USER: ${SOULSEEK_USER:-}
+      SOULSEEK_PASS_SET: ${SOULSEEK_PASS:+set}
+      # The dashboard has no login; set SETUP_SHOW_SECRETS=0 in .env to hide
+      # the copyable .env values on the setup page.
+      SETUP_SHOW_SECRETS: ${SETUP_SHOW_SECRETS:-1}
     volumes:
       - ./dashboard:/srv/dashboard:ro
       - ${DATA_ROOT:?set DATA_ROOT in .env}/inbox:/inbox
@@ -58,9 +74,10 @@ services:
     restart: unless-stopped
     user: "${PUID:-1000}:${PGID:-1000}"
     environment:
-      # Soulseek network account
-      SLSKD_SLSK_USERNAME: ${SOULSEEK_USER:?set SOULSEEK_USER in .env}
-      SLSKD_SLSK_PASSWORD: ${SOULSEEK_PASS:?set SOULSEEK_PASS in .env}
+      # Soulseek network account. Empty is allowed: the stack still starts and
+      # the setup page shows how to fill these in and restart slskd.
+      SLSKD_SLSK_USERNAME: ${SOULSEEK_USER:-}
+      SLSKD_SLSK_PASSWORD: ${SOULSEEK_PASS:-}
       # Web UI / API
       SLSKD_USERNAME: ${SLSKD_WEB_USER:-slskd}
       SLSKD_PASSWORD: ${SLSKD_WEB_PASS:?set SLSKD_WEB_PASS in .env}

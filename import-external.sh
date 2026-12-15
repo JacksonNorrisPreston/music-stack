@@ -64,7 +64,7 @@ fi
 if ! docker ps --format '{{.Names}}' | grep -qx soulbeet; then
   echo "The soulbeet container is not running." >&2
   docker ps -a --filter name=soulbeet --format '  {{.Status}}' >&2
-  echo "Start the stack with: $PWD/start.sh" >&2
+  echo "Start the stack with: docker compose up -d   (or re-run ./install.sh)" >&2
   exit 1
 fi
 

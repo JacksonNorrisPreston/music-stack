@@ -49,14 +49,21 @@ The installer:
 
 1. checks Docker and the architecture,
 2. generates `.env` with random secrets (it asks for your Soulseek
-   credentials; you can skip and fill them in later),
+   credentials; you can skip — the stack still starts and the setup page
+   shows how to add them later),
 3. creates the data directories (default `~/music-stack`, override with
    `DATA_ROOT=/mnt/bigdisk/music-stack ./install.sh`),
-4. starts the stack and waits until every service answers,
-5. prints the URLs and the first-run setup steps.
+4. installs the inbox timer (and the CD-rip timer if a drive is present),
+   and warns if `loginctl enable-linger` is still needed so they survive
+   logout,
+5. starts the stack (`docker compose up -d --build`, so the locally built
+   dashboard image is always current) and waits until every service answers,
+6. prints the URLs and the **Setup & Help** page (`http://<host>:8080/setup`),
+   which walks through the remaining first-run steps with live checks.
 
-It is idempotent — re-running it keeps your `.env` and just restarts/updates
-the stack.
+On a fresh install with a graphical session it opens the setup page in your
+browser (`NO_OPEN=1` suppresses that). It is idempotent — re-running it keeps
+your `.env` and just restarts/rebuilds the stack.
 
 ## The dashboard
 
@@ -70,6 +77,25 @@ slskd/Soulbeet/Navidrome up-or-down, the Soulseek connection state (via
 slskd's API), whether the inbox watcher timer is still scanning (it
 heartbeats a lock file under `DATA_ROOT/data` every ~30s), and the CD-drive
 state (no drive / no disc / ripping / done / error, see below).
+
+### Setup & Help page
+
+`/setup` is the first-run and help page. It shows a live checklist — Soulseek
+account connected, Navidrome admin user created, Soulbeet pointed at slskd,
+`/music` library folder added, inbox watcher running (plus the CD drive if
+one is present) — and each item turns green as the stack sees it done. It
+includes copy buttons for the values you need (the internal slskd URL, the
+API key from `.env`, the slskd web login), the day-to-day how-to, phone
+listening, importing, CD ripping, paths, update commands and troubleshooting.
+The main dashboard shows a banner linking there while any step is outstanding.
+
+Because the dashboard has no login, that page can be told not to reveal the
+`.env` values: put `SETUP_SHOW_SECRETS=0` in `.env` and restart the dashboard
+(`docker compose up -d dashboard`, or `./install.sh`).
+
+The service cards, links and the setup page all use the ports from `.env`
+(`DASHBOARD_PORT`, `NAVIDROME_PORT`, `SOULBEET_PORT`, `SLSKD_PORT`, ...), so
+changing a port there keeps every link on the dashboard correct.
 
 The dashboard has **no authentication** — fine for LAN/tailnet use, but add a
 token before exposing it anywhere else.
@@ -130,9 +156,14 @@ other unmatched item.
 
 ## First-run setup
 
+Open **`http://<host>:8080/setup`** — the Setup & Help page — and follow the
+checklist; it turns green as each step is detected as done, and has copy
+buttons for the slskd URL and API key so nothing has to be retyped from
+`.env`. The short version:
+
 | Service | URL (default) | Notes |
 |---|---|---|
-| Dashboard | `:8080` | links to everything below |
+| Dashboard | `:8080` | links to everything below; `/setup` is the guided checklist |
 | Navidrome | `:4533` | create the admin user on first visit |
 | Soulbeet | `:9765` | `admin`/`admin`, then it forces a password change |
 | slskd | `:5030` | login `slskd` / `SLSKD_WEB_PASS` from `.env` |
@@ -140,6 +171,10 @@ other unmatched item.
 In Soulbeet, **Settings → Config**: slskd URL `http://slskd:5030`, API key =
 `SLSKD_API_KEY` from `.env`. **Settings → Library**: add `/music`. Then search
 and download — files land in `$DATA_ROOT/music`, tagged by beets.
+
+Skipped Soulseek credentials at install time? Add `SOULSEEK_USER` /
+`SOULSEEK_PASS` to `.env` and run `docker compose up -d slskd` — the stack
+starts fine without them; slskd just shows as not connected until they are set.
 
 ## Listening on your phone
 
@@ -164,9 +199,11 @@ docker compose stop                 # stop
 docker compose down                 # stop and remove containers (data stays)
 ```
 
-Note: the dashboard image is built locally — after changing anything under
-`dashboard/`, run `docker compose build dashboard && docker compose up -d
-dashboard`.
+Note: the dashboard image is built locally — `./install.sh` runs
+`docker compose up -d --build`, so re-running it after an update always
+refreshes the dashboard. By hand after changing anything under `dashboard/`:
+`docker compose up -d --build dashboard`. (If the page is newer than the
+container, the dashboard says so and prints this command.)
 
 Data lives entirely under `DATA_ROOT`:
 
@@ -181,6 +218,8 @@ Data lives entirely under `DATA_ROOT`:
 | `navidrome/` | Navidrome DB, cache, config |
 
 Ports can be changed in `.env` (`DASHBOARD_PORT`, `SOULBEET_PORT`,
-`SLSKD_PORT`, `SLSKD_PEER_PORT`, `NAVIDROME_PORT`). If you forward anything on
-your router, forward only the Soulseek peer port (`50300`) for better
-connectivity — the web UIs do not need to be public.
+`SLSKD_PORT`, `SLSKD_PEER_PORT`, `NAVIDROME_PORT`); the dashboard reads them
+from its container environment, so its links and the setup page follow the
+override. If you forward anything on your router, forward only the Soulseek
+peer port (`50300`) for better connectivity — the web UIs do not need to be
+public.
