@@ -245,46 +245,27 @@ SOULSEEK_PASS=your-password</pre>
         </div>
       </li>
 
-      <li class="step" id="step-soulbeet-slskd">
+      <li class="step" id="step-downloads-importer">
         <div class="step-head">
-          <span class="dot" id="dot-soulbeet_slskd"></span>
-          <h3>3. Point Soulbeet at slskd</h3>
-          <span class="state-txt" id="state-soulbeet_slskd">&hellip;</span>
+          <span class="dot" id="dot-downloads_importer"></span>
+          <h3>3. Downloads importer running</h3>
+          <span class="state-txt" id="state-downloads_importer">&hellip;</span>
         </div>
         <div class="step-body">
-          <p>Open Soulbeet and sign in as <code>admin</code> / <code>admin</code> &mdash; it asks for a new
-             password straight away. Then in <strong>Settings &rarr; Config</strong> set:</p>
-          <ul>
-            <li>slskd URL: <code id="soulbeet-slskd-url">http://slskd:5030</code>
-              <button type="button" data-copy="svc:slskd-internal">Copy</button></li>
-            <li>API key: <code id="soulbeet-api-key">&hellip;</code>
-              <button type="button" data-copy="secret:slskd_api_key">Copy</button></li>
-          </ul>
-          <p>Use the internal address <code>http://slskd:5030</code> &mdash; <code>localhost</code>
-             will not reach slskd from inside the container.</p>
-          <div class="actions">
-            <a class="btn primary" data-link="soulbeet" href="#">Open Soulbeet</a>
-          </div>
-        </div>
-      </li>
-
-      <li class="step" id="step-soulbeet-library">
-        <div class="step-head">
-          <span class="dot" id="dot-soulbeet_library"></span>
-          <h3>4. Add the library folder to Soulbeet</h3>
-          <span class="state-txt" id="state-soulbeet_library">&hellip;</span>
-        </div>
-        <div class="step-body">
-          <p>In Soulbeet <strong>Settings &rarr; Library</strong>, add the folder
-             <code>/music</code> <button type="button" data-copy="literal:/music">Copy</button>.
-             That is the shared library Navidrome streams from.</p>
+          <p><code>downloads-import.timer</code> polls slskd every minute and hands completed
+             downloads to beets, which tags them from MusicBrainz and files them into the
+             shared library. If it is not running:</p>
+          <pre>systemctl --user enable --now downloads-import.timer
+tail -f <span class="data-root">~/music-stack</span>/data/downloads-import.log</pre>
+          <p>So the timers keep running after you log out of the server, enable lingering once:
+             <code>sudo loginctl enable-linger $USER</code>.</p>
         </div>
       </li>
 
       <li class="step" id="step-inbox-watcher">
         <div class="step-head">
           <span class="dot" id="dot-inbox_watcher"></span>
-          <h3>5. Inbox watcher running</h3>
+          <h3>4. Inbox watcher running</h3>
           <span class="state-txt" id="state-inbox_watcher">&hellip;</span>
         </div>
         <div class="step-body">
@@ -292,8 +273,22 @@ SOULSEEK_PASS=your-password</pre>
              into the inbox every 30&nbsp;seconds. If it is not running:</p>
           <pre>systemctl --user enable --now inbox-import.timer
 tail -f <span class="data-root">~/music-stack</span>/data/inbox-import.log</pre>
-          <p>So the timers keep running after you log out of the server, enable lingering once:
-             <code>sudo loginctl enable-linger $USER</code>.</p>
+        </div>
+      </li>
+
+      <li class="step" id="step-beets-library">
+        <div class="step-head">
+          <span class="dot" id="dot-beets_library"></span>
+          <h3>5. First album imported</h3>
+          <span class="state-txt" id="state-beets_library">&hellip;</span>
+        </div>
+        <div class="step-body">
+          <p>Search for an album in <a data-link="slskd" href="#">slskd</a> and download it — or drop
+             music on the <a href="/">dashboard</a>. When beets finishes its first import the
+             library database appears here and this step turns green.</p>
+          <p>Anything beets cannot match confidently lands in
+             <code><span class="data-root">~/music-stack</span>/needs-attention/</code>
+             (listed on the dashboard).</p>
         </div>
       </li>
 
@@ -308,10 +303,9 @@ tail -f <span class="data-root">~/music-stack</span>/data/inbox-import.log</pre>
       <summary>Using the stack</summary>
       <div class="details-body">
         <ol>
-          <li>Search for an album in <a data-link="soulbeet" href="#">Soulbeet</a> and download it.
-              slskd fetches the files.</li>
-          <li>Soulbeet runs <strong>beets</strong>, which tags the files from MusicBrainz and files
-              them into the shared library.</li>
+          <li>Search for an album in the <a data-link="slskd" href="#">slskd</a> web UI and download it.</li>
+          <li>Within ~60&nbsp;s of the transfer completing, <strong>beets</strong> tags the files from
+              MusicBrainz and files them into the shared library.</li>
           <li><a data-link="navidrome" href="#">Navidrome</a> indexes the library (hourly, or trigger a
               scan in its UI) &mdash; stream from the web UI or any Subsonic app.</li>
         </ol>
@@ -396,7 +390,7 @@ tail -f <span class="data-root">~/music-stack</span>/data/inbox-import.log</pre>
           <tr><td><code>inbox/</code></td><td>drop zone for external music (imported within ~30 s)</td></tr>
           <tr><td><code>needs-attention/</code></td><td>quarantine for items beets could not match</td></tr>
           <tr><td><code>downloads/</code>, <code>incomplete/</code></td><td>slskd transfers</td></tr>
-          <tr><td><code>data/</code></td><td>Soulbeet DB, import &amp; CD-rip logs</td></tr>
+          <tr><td><code>data/</code></td><td>beets library DB, import &amp; CD-rip logs</td></tr>
           <tr><td><code>slskd/</code>, <code>navidrome/</code></td><td>service config, DBs and caches</td></tr>
         </table>
       </div>
@@ -427,12 +421,14 @@ systemctl --user list-timers             # inbox + cd-rip timers</pre>
               <strong>red</strong> down, <strong>grey</strong> not known yet.</li>
           <li><em>slskd up but not logged in</em>: check <code>SOULSEEK_USER</code> /
               <code>SOULSEEK_PASS</code> in <code>.env</code>, then <code>docker compose up -d slskd</code>.</li>
-          <li><em>Soulbeet cannot reach slskd</em>: the URL must be <code>http://slskd:5030</code> and the
-              API key must match <code>SLSKD_API_KEY</code> in <code>.env</code> (step 3 above).</li>
+          <li><em>A download never gets imported</em>: check <code>downloads-import.timer</code>
+              (<code>systemctl --user status downloads-import.timer</code>) and
+              <code><span class="data-root">~/music-stack</span>/data/downloads-import.log</code>;
+              retry manually with <code>./import-external.sh "<span class="data-root">~/music-stack</span>/downloads/&lt;album folder&gt;"</code>.</li>
           <li><em>Inbox watcher not running</em>: <code>systemctl --user status inbox-import.timer</code>
               and <code>sudo loginctl enable-linger $USER</code> so user timers run at boot.</li>
           <li><em>Nothing shows up in Navidrome</em>: it rescans hourly; trigger a scan from its UI, and
-              check the library folder is <code>/music</code> in Soulbeet.</li>
+              check the album actually landed in <code><span class="data-root">~/music-stack</span>/music/</code>.</li>
           <li><em>An album didn't import</em>: it is in <code>needs-attention/</code> &mdash; retry with
               <code>./import-external.sh -i</code> or <code>-a</code>.</li>
           <li>Still stuck? Re-run <code>./install.sh</code> (idempotent): it restarts the stack, rebuilds
@@ -451,7 +447,7 @@ systemctl --user list-timers             # inbox + cd-rip timers</pre>
   const $ = (id) => document.getElementById(id);
   const host = location.hostname || "localhost";
   const state = {
-    ports: { dashboard: 8080, navidrome: 4533, soulbeet: 9765, slskd: 5030, slskd_peer: 50300 },
+    ports: { dashboard: 8080, navidrome: 4533, slskd: 5030, slskd_peer: 50300 },
     data_root: "~/music-stack",
     slskd_internal_url: "http://slskd:5030",
     secrets: null,
@@ -476,7 +472,6 @@ systemctl --user list-timers             # inbox + cd-rip timers</pre>
       a.rel = "noopener";
     }
     for (const el of document.querySelectorAll(".data-root")) el.textContent = state.data_root;
-    $("soulbeet-slskd-url").textContent = state.slskd_internal_url;
     $("peer-port").textContent = state.ports.slskd_peer;
     $("peer-port-2").textContent = state.ports.slskd_peer;
     $("phone-dashboard-url").textContent = `http://<tailnet-name>:${state.ports.dashboard}/`;
@@ -499,7 +494,7 @@ systemctl --user list-timers             # inbox + cd-rip timers</pre>
     hiddenNote.style.display = "none";
     hiddenCmd.style.display = "none";
     const rows = [
-      ["slskd URL (for Soulbeet)", secrets.slskd_internal_url, "secret:slskd_internal_url"],
+      ["slskd URL (internal)", secrets.slskd_internal_url, "secret:slskd_internal_url"],
       ["slskd API key", secrets.slskd_api_key, "secret:slskd_api_key"],
       ["slskd web login", `${secrets.slskd_web_user} / ${secrets.slskd_web_pass || "(not set in .env)"}`,
         "secret:slskd_web_creds"],
@@ -570,8 +565,8 @@ systemctl --user list-timers             # inbox + cd-rip timers</pre>
   });
 
   // ---- live checks ----
-  const STEP_IDS = ["soulseek", "navidrome_admin", "soulbeet_slskd", "soulbeet_library",
-                    "inbox_watcher"];
+  const STEP_IDS = ["soulseek", "navidrome_admin", "downloads_importer",
+                    "inbox_watcher", "beets_library"];
   const STATE_TEXT = { done: "done", todo: "to do", warn: "check", unknown: "unknown",
                        skipped: "skipped", ok: "ok" };
 
@@ -591,15 +586,6 @@ systemctl --user list-timers             # inbox + cd-rip timers</pre>
       if (step) step.classList.toggle("done", check.status === "done");
     }
 
-    // API key shown inline in step 3 (falls back to a hint when hidden).
-    const keyEl = $("soulbeet-api-key");
-    if (keyEl) {
-      if (data.secrets && data.secrets.slskd_api_key) {
-        keyEl.textContent = data.secrets.slskd_api_key;
-      } else if (data.secrets === null) {
-        keyEl.textContent = "see .env above";
-      }
-    }
     renderSecrets(data.secrets, data.show_secrets);
 
     const done = data.required_done, total = data.required_total;

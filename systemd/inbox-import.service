@@ -1,5 +1,5 @@
 [Unit]
-Description=Import new items from the music inbox into the Soulbeet library
+Description=Import new items from the music inbox into the library
 Documentation=file://__REPO_DIR__/README.md
 
 [Service]

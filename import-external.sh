@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Import music from anywhere into the Soulbeet library, using the same beets
-# config and library database Soulbeet itself uses — so tagging and duplicate
-# detection stay consistent with everything Soulbeet imported.
+# Import music from anywhere into the library, using the stack's beets
+# service (beets/beets.yaml + the shared library database under
+# $DATA_ROOT/data) — so tagging and duplicate detection stay consistent
+# with everything the pipeline imported.
 #
 # Usage:
 #   ./import-external.sh <path> [path ...]
@@ -11,7 +12,7 @@
 #
 # Options:
 #   -i    interactive: let beets ask about ambiguous matches instead of
-#         auto-accepting the best one (same as Soulbeet's default behaviour)
+#         auto-accepting the best one
 #   -a    as-is: keep the files' own tags and just reorganise them into the
 #         library, no online lookup. Use for music MusicBrainz does not know.
 #
@@ -61,15 +62,15 @@ EOS
   exit 1
 fi
 
-if ! docker ps --format '{{.Names}}' | grep -qx soulbeet; then
-  echo "The soulbeet container is not running." >&2
-  docker ps -a --filter name=soulbeet --format '  {{.Status}}' >&2
+if ! docker ps --format '{{.Names}}' | grep -qx beets; then
+  echo "The beets container is not running." >&2
+  docker ps -a --filter name=beets --format '  {{.Status}}' >&2
   echo "Start the stack with: docker compose up -d   (or re-run ./install.sh)" >&2
   exit 1
 fi
 
-# Soulbeet creates this on its first import; make sure it exists either way,
-# or beet stops to ask "Create it?" with no way to answer.
+# The library DB is created on the first import; make sure the directory
+# exists either way, or beet stops to ask "Create it?" with no way to answer.
 mkdir -p "$STAGING_HOST" "$NEEDS_HOST" "$ROOT/data/beets-libraries/music"
 
 # ------------------------------------------------------------- helpers -----
@@ -92,12 +93,12 @@ quarantine() { # src -> move under needs-attention/
 
 beet_import() { # <container-path>
   if [ -n "$INTERACTIVE" ]; then
-    docker exec -i -t soulbeet \
-      /opt/venv/bin/beet -c /app/beets_config.yaml -l "$BEET_LIB" \
+    docker exec -i -t beets \
+      beet -c /etc/beets/beets.yaml -l "$BEET_LIB" \
       import "$1" < /dev/tty
   else
-    docker exec -i soulbeet \
-      /opt/venv/bin/beet -c /app/beets_config.yaml -l "$BEET_LIB" \
+    docker exec -i beets \
+      beet -c /etc/beets/beets.yaml -l "$BEET_LIB" \
       import "${beetq[@]}" "$1" < /dev/null
   fi
 }

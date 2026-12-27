@@ -1,0 +1,8 @@
+[Unit]
+Description=music-stack: import completed slskd downloads via beets
+After=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=__REPO_DIR__
+ExecStart=__REPO_DIR__/downloads-import.sh

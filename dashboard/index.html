@@ -137,7 +137,7 @@
 <body>
   <header style="text-align:center">
     <h1>&#9835; Music Stack</h1>
-    <p class="sub">Soulseek &rarr; Soulbeet &rarr; library &rarr; streaming</p>
+    <p class="sub">Soulseek &rarr; slskd &rarr; beets &rarr; library &rarr; streaming</p>
   </header>
 
   <a class="banner" id="setup-banner" href="/setup"></a>
@@ -178,6 +178,7 @@
     <p class="hint">Live probes from the dashboard container. Gray means not checked yet.</p>
     <ul class="conn-list">
       <li><span class="dot" id="conn-slskd"></span>Soulseek (via slskd)<span class="detail" id="conn-slskd-detail"></span></li>
+      <li><span class="dot" id="conn-dlimport"></span>Downloads importer<span class="detail" id="conn-dlimport-detail"></span></li>
       <li><span class="dot" id="conn-watcher"></span>Inbox watcher (timer)<span class="detail" id="conn-watcher-detail"></span></li>
       <li><span class="dot" id="conn-cd"></span>CD drive<span class="detail" id="conn-cd-detail"></span></li>
     </ul>
@@ -189,14 +190,9 @@
       <p>Stream and browse your library. Create the admin user on first visit.</p>
       <span class="port" id="navidrome-port"></span>
     </a>
-    <a class="card" id="soulbeet" href="#">
-      <h2>Soulbeet<span class="dot" id="soulbeet-dot"></span></h2>
-      <p>Search and download music; beets tags and files it into the library.</p>
-      <span class="port" id="soulbeet-port"></span>
-    </a>
     <a class="card" id="slskd" href="#">
       <h2>slskd<span class="dot" id="slskd-dot"></span></h2>
-      <p>Soulseek client: downloads, shares, chat and user info.</p>
+      <p>Soulseek client: search and download music, shares, chat and user info. Completed downloads are imported automatically.</p>
       <span class="port" id="slskd-port"></span>
     </a>
     <a class="card" href="https://listenbrainz.org/profile/" target="_blank" rel="noopener">
@@ -224,7 +220,7 @@
 <script>
   // Defaults match docker-compose.yml / .env; GET /api/config overrides them
   // with the ports from .env so a port override keeps these links correct.
-  const ports = { navidrome: 4533, soulbeet: 9765, slskd: 5030 };
+  const ports = { navidrome: 4533, slskd: 5030 };
   const host = location.hostname || "localhost";
   function applyPorts(p) {
     Object.assign(ports, p || {});
@@ -342,7 +338,7 @@
       const r = await fetch("/api/health", { cache: "no-store" });
       if (!r.ok) return;
       const h = await r.json();
-      for (const svc of ["navidrome", "soulbeet", "slskd"]) {
+      for (const svc of ["navidrome", "slskd"]) {
         if (h[svc]) setDot(svc + "-dot", h[svc].status);
       }
       if (h.slskd) {
@@ -352,6 +348,10 @@
       if (h.inbox_watcher) {
         setDot("conn-watcher", h.inbox_watcher.status);
         $("conn-watcher-detail").textContent = h.inbox_watcher.detail || "";
+      }
+      if (h.downloads_importer) {
+        setDot("conn-dlimport", h.downloads_importer.status);
+        $("conn-dlimport-detail").textContent = h.downloads_importer.detail || "";
       }
       if (h.cd_rip) {
         setDot("conn-cd", h.cd_rip.status);

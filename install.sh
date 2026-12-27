@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 #
-# music-stack installer — Soulseek -> slskd -> Soulbeet -> Navidrome,
-# plus a dashboard page (with drag-and-drop inbox import) linking to all
-# three web UIs.
+# music-stack installer — Soulseek -> slskd -> beets -> Navidrome,
+# plus a dashboard page (with drag-and-drop inbox import) linking to the
+# web UIs.
 #
 # Idempotent: safe to re-run. Existing .env values are kept; the stack is
 # (re)started and health-checked at the end.
@@ -33,7 +33,6 @@ command -v curl >/dev/null 2>&1 || warn "curl not found — the post-start healt
 arch="$(uname -m)"
 case "$arch" in
   aarch64|arm64|x86_64|amd64) : ;;
-  armv7l) warn "32-bit ARM detected: the Soulbeet image is arm64-only, that container will not start. A 64-bit OS is recommended." ;;
   *) warn "unusual architecture '$arch'; images may not be available." ;;
 esac
 
@@ -87,20 +86,22 @@ mkdir -p "$DATA_ROOT"/{data,downloads/.staging,incomplete,inbox,music,needs-atte
 # ---------------------------------------------------- inbox watcher ------
 
 # The inbox timer imports anything dropped into $DATA_ROOT/inbox (or uploaded
-# via the dashboard) within ~30s. Installed as a systemd *user* unit because
+# via the dashboard) within ~30s. The downloads timer imports slskd downloads
+# within ~60s of them completing. Installed as systemd *user* units because
 # the import scripts run docker as your user.
 if command -v systemctl >/dev/null 2>&1 && systemctl --user daemon-reload >/dev/null 2>&1; then
-  log "installing the inbox-import timer"
+  log "installing the import timers"
   install -d "$HOME/.config/systemd/user"
-  for unit in inbox-import.service inbox-import.timer; do
+  for unit in inbox-import.service inbox-import.timer \
+             downloads-import.service downloads-import.timer; do
     sed "s|__REPO_DIR__|$PWD|g" "systemd/$unit" > "$HOME/.config/systemd/user/$unit"
   done
   systemctl --user daemon-reload
-  systemctl --user enable --now inbox-import.timer >/dev/null 2>&1 \
-    && log "inbox-import.timer enabled (every 30s)" \
-    || warn "could not enable inbox-import.timer — start it with: systemctl --user enable --now inbox-import.timer"
+  systemctl --user enable --now inbox-import.timer downloads-import.timer >/dev/null 2>&1 \
+    && log "inbox-import.timer (30s) and downloads-import.timer (60s) enabled" \
+    || warn "could not enable the import timers — start them with: systemctl --user enable --now inbox-import.timer downloads-import.timer"
 else
-  warn "no systemd user session — the inbox watcher was not installed. Start it manually with: ./inbox-import.sh (or a cron job)"
+  warn "no systemd user session — the import watchers were not installed. Start them manually with: ./inbox-import.sh and ./downloads-import.sh (or cron jobs)"
 fi
 
 # ---------------------------------------------------------- CD ripper -----
@@ -200,7 +201,6 @@ wait_for() { # name url
 if command -v curl >/dev/null 2>&1; then
   log "waiting for services (first run pulls images and can take a while)"
   wait_for "dashboard" "http://localhost:${DASHBOARD_PORT:-8080}/" &
-  wait_for "soulbeet"  "http://localhost:${SOULBEET_PORT:-9765}/" &
   wait_for "slskd"     "http://localhost:${SLSKD_PORT:-5030}/" &
   wait_for "navidrome" "http://localhost:${NAVIDROME_PORT:-4533}/" &
   wait
@@ -233,8 +233,10 @@ echo
 echo "First-run setup: open $setup_url"
 echo "  A live checklist (turns green as you go) and copy buttons for the values you need:"
 echo "  slskd URL http://slskd:5030, the API key from $ENV_FILE, and the slskd web login."
-echo "  Service UIs: Navidrome :${NAVIDROME_PORT:-4533}   Soulbeet :${SOULBEET_PORT:-9765}   slskd :${SLSKD_PORT:-5030}"
-echo "  (Soulbeet starts as admin/admin and forces a password change on first login.)"
+echo "  Service UIs: Navidrome :${NAVIDROME_PORT:-4533}   slskd :${SLSKD_PORT:-5030}"
+echo
+echo "Search Soulseek in the slskd web UI; completed downloads are tagged by beets"
+echo "and filed into the library within ~60s, then streamed by Navidrome."
 echo
 echo "Drag-and-drop import: drop music on the dashboard and it lands in $DATA_ROOT/inbox,"
 echo "tagged and filed automatically within ~30s. Music that beets cannot match lands in"

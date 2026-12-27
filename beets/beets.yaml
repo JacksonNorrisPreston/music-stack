@@ -1,0 +1,57 @@
+# beets configuration for the slim music-stack import pipeline:
+#   Soulseek -> slskd -> downloads/ -> beets (this container) -> /music
+#
+# Adapted from the config Soulbeet bakes into its image, trimmed to what an
+# import pipeline needs. Dropped plugins are library-eyecandy, not import
+# quality: lyrics, lastgenre (Last.fm key is dead anyway — mbenrich replaces
+# it), scrub, replaygain, mbsync, smartplaylist.
+#
+# The library database stays at /data/beets-libraries/music/.beets_library.db
+# (same host path Soulbeet used: $DATA_ROOT/data/beets-libraries/...), so
+# duplicate detection and existing fingerprints carry over untouched.
+
+plugins: chroma musicbrainz mbtwopass fetchart embedart mbenrich the duplicates missing importadded info inline types ftintitle
+
+# mbtwopass.py and mbenrich.py live here (copied from the Soulbeet image).
+pluginpath:
+  - /opt/beets-plugins
+
+directory: /music # Mounted in docker-compose ($DATA_ROOT/music)
+
+import:
+  copy: no
+  move: yes
+  resume: no
+  duplicate_action: remove
+
+paths:
+  comp:true disctotal:2..: Compilations/$album%aunique{}/Disc $disc/$track $title
+  comp: Compilations/$album%aunique{}/$track $title
+  disctotal:2..: $albumartist/$album%aunique{}/Disc $disc/$track $title
+  default: $albumartist/$album%aunique{}/$track $title
+  singleton: "%if{$albumartist,$albumartist,%if{$artist,$artist,Unknown Artist}}/%if{$album,$album%aunique{},Non-Album}/%if{$title,$title,Unknown Track}"
+
+match:
+  strong_rec_thresh: 0.10
+  max_rec:
+    missing_tracks: low
+  # Disable beets 2.11+ data_source mismatch penalties for untagged downloads.
+  # chroma (Acoustid) and musicbrainz both inherit MetadataSourcePlugin, so
+  # beets sees more than one metadata source and penalizes every track where
+  # before=None and after=MusicBrainz, pushing exact matches above
+  # strong_rec_thresh (0.10) into manual review. Zeroing data_source distance
+  # keeps quiet auto-imports quiet.
+  distance_weights:
+    data_source: 0.0
+
+musicbrainz:
+  search_limit: 20
+  data_source_mismatch_penalty: 0.0
+  extra_tags:
+    [
+      catalognum,
+      country,
+      label,
+      media,
+      year
+    ]

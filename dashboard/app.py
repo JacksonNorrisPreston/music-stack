@@ -27,7 +27,6 @@ HOSTDATA = os.environ.get("HOSTDATA_DIR", "/hostdata")
 # API key needed to read its server state.
 SLSKD_URL = os.environ.get("SLSKD_URL", "http://slskd:5030")
 SLSKD_API_KEY = os.environ.get("SLSKD_API_KEY", "")
-SOULBEET_URL = os.environ.get("SOULBEET_URL", "http://soulbeet:9765")
 NAVIDROME_URL = os.environ.get("NAVIDROME_URL", "http://navidrome:4533")
 
 # Public (host-exposed) ports, passed through from .env by docker-compose.yml
@@ -35,7 +34,6 @@ NAVIDROME_URL = os.environ.get("NAVIDROME_URL", "http://navidrome:4533")
 PUBLIC_PORTS = {
     "dashboard": int(os.environ.get("DASHBOARD_PORT", "8080")),
     "navidrome": int(os.environ.get("NAVIDROME_PORT", "4533")),
-    "soulbeet": int(os.environ.get("SOULBEET_PORT", "9765")),
     "slskd": int(os.environ.get("SLSKD_PORT", "5030")),
     "slskd_peer": int(os.environ.get("SLSKD_PEER_PORT", "50300")),
 }
@@ -58,6 +56,8 @@ CHECK_TIMEOUT = 2.5      # seconds per probe
 CHECK_CACHE_SECS = 5     # don't re-probe more often than this
 WATCHER_FRESH_SECS = 120  # lock touched within this => timer alive
 WATCHER_STALE_SECS = 600  # older than this => timer presumed dead
+DL_FRESH_SECS = 180       # downloads-import timer runs every 60s
+DL_STALE_SECS = 900
 CD_STALE_SECS = 180       # cd-rip.status untouched within this => timer dead
 
 app = Flask(__name__)
@@ -182,20 +182,32 @@ def check_slskd() -> dict:
     return {"status": "warn", "detail": state}
 
 
-def check_inbox_watcher() -> dict:
-    """inbox-import.timer touches $DATA_ROOT/data/.inbox-import.lock on every
-    scan (every ~30s), so its mtime is a heartbeat for the whole pipeline."""
-    lock = os.path.join(HOSTDATA, ".inbox-import.lock")
+def check_watcher_lock(lock_name: str, fresh: int, stale: int) -> dict:
+    """An import timer touches its .lock file on every scan, so the mtime is
+    a heartbeat for the whole pipeline."""
+    lock = os.path.join(HOSTDATA, lock_name)
     try:
         age = time.time() - os.stat(lock).st_mtime
     except OSError:
         return {"status": "unknown", "detail": "no scan yet"}
     age = int(age)
-    if age <= WATCHER_FRESH_SECS:
+    if age <= fresh:
         return {"status": "ok", "detail": f"last scan {age}s ago"}
-    if age <= WATCHER_STALE_SECS:
+    if age <= stale:
         return {"status": "warn", "detail": f"last scan {age // 60}m ago"}
     return {"status": "down", "detail": f"last scan {age // 3600}h ago"}
+
+
+def check_inbox_watcher() -> dict:
+    return check_watcher_lock(".inbox-import.lock", WATCHER_FRESH_SECS,
+                              WATCHER_STALE_SECS)
+
+
+def check_downloads_importer() -> dict:
+    """downloads-import.timer polls slskd for completed downloads and imports
+    them via beets; same lock-heartbeat pattern as the inbox watcher."""
+    return check_watcher_lock(".downloads-import.lock", DL_FRESH_SECS,
+                              DL_STALE_SECS)
 
 
 def check_cd_rip() -> dict:
@@ -238,9 +250,9 @@ def health():
     with ThreadPoolExecutor(max_workers=5) as ex:
         results = {
             "slskd": ex.submit(check_slskd),
-            "soulbeet": ex.submit(check_http_up, SOULBEET_URL),
             "navidrome": ex.submit(check_http_up, NAVIDROME_URL),
             "inbox_watcher": ex.submit(check_inbox_watcher),
+            "downloads_importer": ex.submit(check_downloads_importer),
             "cd_rip": ex.submit(check_cd_rip),
         }
         data = {k: f.result() for k, f in results.items()}
@@ -253,25 +265,6 @@ def health():
 
 SETUP_CACHE_SECS = 5
 _setup_cache: dict = {"ts": 0.0, "data": None}
-
-
-def read_soulbeet_db() -> dict | None:
-    """Read the few Soulbeet settings the setup page checks from its SQLite
-    DB (mounted read-only as /hostdata). None when the DB is missing or
-    unreadable (e.g. Soulbeet has not started yet)."""
-    path = os.path.join(HOSTDATA, "soulbeet.db")
-    if not os.path.exists(path):
-        return None
-    try:
-        con = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=2)
-        try:
-            cfg = dict(con.execute("select key, value from app_config"))
-            folders = [r[0] for r in con.execute("select path from folders")]
-        finally:
-            con.close()
-    except sqlite3.Error:
-        return None
-    return {"config": cfg, "folders": folders}
 
 
 def check_navidrome_admin() -> dict:
@@ -301,38 +294,36 @@ def check_soulseek_account() -> dict:
     return {"status": "warn", "detail": f"slskd up, not logged in ({sl['detail']})"}
 
 
-def check_soulbeet_slskd() -> dict:
-    db = read_soulbeet_db()
-    if db is None:
-        return {"status": "unknown", "detail": "Soulbeet DB not readable yet"}
-    url = (db["config"].get("slskd_url") or "").strip()
-    key = (db["config"].get("slskd_api_key") or "").strip()
-    if not url:
-        return {"status": "todo", "detail": "slskd URL not set in Soulbeet"}
-    if "localhost" in url or "127.0.0.1" in url:
-        return {"status": "warn",
-                "detail": f"{url} is not reachable from the container — use {SLSKD_URL}"}
-    if not key:
-        return {"status": "todo", "detail": "slskd API key not set in Soulbeet"}
-    if SLSKD_API_KEY and key != SLSKD_API_KEY:
-        return {"status": "warn", "detail": "API key differs from SLSKD_API_KEY in .env"}
-    return {"status": "done", "detail": url}
-
-
-def check_soulbeet_library() -> dict:
-    db = read_soulbeet_db()
-    if db is None:
-        return {"status": "unknown", "detail": "Soulbeet DB not readable yet"}
-    paths = [p for p in db["folders"] if p]
-    if any(p.rstrip("/") == "/music" for p in paths):
-        return {"status": "done", "detail": "/music"}
-    if paths:
-        return {"status": "warn", "detail": f"library is {paths[0]}, expected /music"}
-    return {"status": "todo", "detail": "no library folder added"}
+def check_beets_library() -> dict:
+    """The beets library DB ($DATA_ROOT/data/beets-libraries/music/
+    .beets_library.db) is created on the first import. Its presence means
+    the tag-and-file pipeline has run at least once."""
+    path = os.path.join(HOSTDATA, "beets-libraries", "music", ".beets_library.db")
+    if not os.path.exists(path):
+        return {"status": "todo",
+                "detail": "no imports yet — download something in slskd or drop music in the inbox"}
+    try:
+        con = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=2)
+        try:
+            items = con.execute("select count(*) from items").fetchone()[0]
+        finally:
+            con.close()
+    except sqlite3.Error as e:
+        return {"status": "warn", "detail": f"library DB unreadable: {e}"}
+    return {"status": "done", "detail": f"{items} item(s) in the library"}
 
 
 def check_inbox_watcher_setup() -> dict:
     w = check_inbox_watcher()
+    if w["status"] == "ok":
+        return {"status": "done", "detail": w["detail"]}
+    if w["status"] == "unknown":
+        return {"status": "todo", "detail": "has not run yet"}
+    return {"status": "warn", "detail": w["detail"]}
+
+
+def check_downloads_importer_setup() -> dict:
+    w = check_downloads_importer()
     if w["status"] == "ok":
         return {"status": "done", "detail": w["detail"]}
     if w["status"] == "unknown":
@@ -364,14 +355,14 @@ def setup_status():
         futures = {
             "soulseek": ex.submit(check_soulseek_account),
             "navidrome_admin": ex.submit(check_navidrome_admin),
-            "soulbeet_slskd": ex.submit(check_soulbeet_slskd),
-            "soulbeet_library": ex.submit(check_soulbeet_library),
+            "downloads_importer": ex.submit(check_downloads_importer_setup),
             "inbox_watcher": ex.submit(check_inbox_watcher_setup),
+            "beets_library": ex.submit(check_beets_library),
             "cd_rip": ex.submit(check_cd_rip_setup),
         }
         checks = {k: f.result() for k, f in futures.items()}
-    required = ["soulseek", "navidrome_admin", "soulbeet_slskd", "soulbeet_library",
-                "inbox_watcher"]
+    required = ["soulseek", "navidrome_admin", "downloads_importer",
+                "inbox_watcher", "beets_library"]
     done = sum(1 for k in required if checks[k]["status"] == "done")
     data = {
         "checks": checks,

@@ -1,16 +1,19 @@
 # Music Stack
 
-A self-contained, reproducible music stack: discover music on Soulseek, have
-Soulbeet/beets tag and file it into a library, and stream it anywhere with
-Navidrome — plus a dashboard page linking to all three web UIs with a
-drag-and-drop inbox for music that arrives outside Soulseek.
+A self-contained, reproducible music stack: discover music on Soulseek in
+slskd's web UI, have beets tag and file it into a library, and stream it
+anywhere with Navidrome — plus a dashboard page linking to the web UIs with
+a drag-and-drop inbox for music that arrives outside Soulseek. Deliberately
+slim: no all-in-one music app, just the pieces wired together.
 
 ```
-Soulseek ──> slskd ──> downloads
+Soulseek ──> slskd (search + downloads UI)
                           │
-                     Soulbeet + beets
+              downloads-import.timer (~60s)
                           │
-inbox / dashboard upload ─┤
+                     beets (tag + file)
+                          │
+inbox / dashboard upload ─┤   (inbox-import.timer, ~30s)
                           ▼
                        music library
                           │
@@ -19,7 +22,7 @@ inbox / dashboard upload ─┤
                           │
         phone / Subsonic app (LAN, tailnet, …)
 
-dashboard (http://…:8080) links to all three UIs and has a drag-and-drop
+dashboard (http://…:8080) links to the UIs and has a drag-and-drop
 import zone that feeds the inbox.
 ```
 
@@ -27,9 +30,9 @@ import zone that feeds the inbox.
 
 - Linux with Docker and the compose plugin (the official
   [get.docker.com](https://get.docker.com) script works everywhere).
-- **Raspberry Pi: use a 64-bit OS.** All images are arm64; Soulbeet has no
-  32-bit build. A Pi 4 or 5 with 4+ GB RAM and a decent disk/SSD is plenty.
-- Any x86_64 Linux box works too — all four images publish amd64 builds, so
+- **Raspberry Pi: use a 64-bit OS.** All images publish arm64 builds. A Pi 4
+  or 5 with 4+ GB RAM and a decent disk/SSD is plenty.
+- Any x86_64 Linux box works too — every image publishes amd64 builds, so
   a standard VPS or a repurposed laptop runs the identical stack.
 - A Soulseek account (slskd cannot register — create one in the official
   SoulseekQt client first: <https://www.slsknet.org/news/node/1>).
@@ -53,9 +56,9 @@ The installer:
    shows how to add them later),
 3. creates the data directories (default `~/music-stack`, override with
    `DATA_ROOT=/mnt/bigdisk/music-stack ./install.sh`),
-4. installs the inbox timer (and the CD-rip timer if a drive is present),
-   and warns if `loginctl enable-linger` is still needed so they survive
-   logout,
+4. installs the import timers (inbox + completed-slskd-downloads, and the
+   CD-rip timer if a drive is present), and warns if `loginctl
+   enable-linger` is still needed so they survive logout,
 5. starts the stack (`docker compose up -d --build`, so the locally built
    dashboard image is always current) and waits until every service answers,
 6. prints the URLs and the **Setup & Help** page (`http://<host>:8080/setup`),
@@ -67,45 +70,45 @@ your `.env` and just restarts/rebuilds the stack.
 
 ## The dashboard
 
-Open `http://<host>:8080/` for a page linking to Navidrome, Soulbeet and
-slskd, plus a drag-and-drop import zone (see below). Links are built from the
-hostname you used, so it works the same from localhost, the LAN IP, or a
-Tailscale name.
+Open `http://<host>:8080/` for a page linking to Navidrome and slskd, plus a
+drag-and-drop import zone (see below). Links are built from the hostname you
+used, so it works the same from localhost, the LAN IP, or a Tailscale name.
 
 The service cards carry live status lights, probed by the dashboard itself:
-slskd/Soulbeet/Navidrome up-or-down, the Soulseek connection state (via
-slskd's API), whether the inbox watcher timer is still scanning (it
-heartbeats a lock file under `DATA_ROOT/data` every ~30s), and the CD-drive
-state (no drive / no disc / ripping / done / error, see below).
+slskd/Navidrome up-or-down, the Soulseek connection state (via slskd's API),
+whether the import timers are still scanning (they heartbeat lock files under
+`DATA_ROOT/data`), and the CD-drive state (no drive / no disc / ripping /
+done / error, see below).
 
 ### Setup & Help page
 
 `/setup` is the first-run and help page. It shows a live checklist — Soulseek
-account connected, Navidrome admin user created, Soulbeet pointed at slskd,
-`/music` library folder added, inbox watcher running (plus the CD drive if
-one is present) — and each item turns green as the stack sees it done. It
-includes copy buttons for the values you need (the internal slskd URL, the
-API key from `.env`, the slskd web login), the day-to-day how-to, phone
-listening, importing, CD ripping, paths, update commands and troubleshooting.
-The main dashboard shows a banner linking there while any step is outstanding.
+account connected, Navidrome admin user created, downloads importer running,
+inbox watcher running, first album imported (plus the CD drive if one is
+present) — and each item turns green as the stack sees it done. It includes
+copy buttons for the values you need (the internal slskd URL, the API key
+from `.env`, the slskd web login), the day-to-day how-to, phone listening,
+importing, CD ripping, paths, update commands and troubleshooting. The main
+dashboard shows a banner linking there while any step is outstanding.
 
 Because the dashboard has no login, that page can be told not to reveal the
 `.env` values: put `SETUP_SHOW_SECRETS=0` in `.env` and restart the dashboard
 (`docker compose up -d dashboard`, or `./install.sh`).
 
 The service cards, links and the setup page all use the ports from `.env`
-(`DASHBOARD_PORT`, `NAVIDROME_PORT`, `SOULBEET_PORT`, `SLSKD_PORT`, ...), so
-changing a port there keeps every link on the dashboard correct.
+(`DASHBOARD_PORT`, `NAVIDROME_PORT`, `SLSKD_PORT`, ...), so changing a port
+there keeps every link on the dashboard correct.
 
 The dashboard has **no authentication** — fine for LAN/tailnet use, but add a
 token before exposing it anywhere else.
 
-## Importing external music
+## Importing music
 
-Soulbeet only auto-imports the downloads it enqueued itself through slskd.
-Music that arrives another way — torrents, rips, anything — has two routes
-into the library, both using the same beets config and library database
-Soulbeet uses, so tagging and duplicate detection stay consistent:
+Downloads queued in slskd are imported automatically: `downloads-import.timer`
+(every 60s) polls slskd's API for completed transfers and hands each one to
+`import-external.sh`. Music that arrives another way — torrents, rips, any
+thing — has two routes into the library, both using the same beets config and
+library database, so tagging and duplicate detection stay consistent:
 
 1. **The inbox** (automatic): drop files into `$DATA_ROOT/inbox`, or just
    drag and drop them onto the dashboard. A systemd user timer
@@ -165,12 +168,11 @@ buttons for the slskd URL and API key so nothing has to be retyped from
 |---|---|---|
 | Dashboard | `:8080` | links to everything below; `/setup` is the guided checklist |
 | Navidrome | `:4533` | create the admin user on first visit |
-| Soulbeet | `:9765` | `admin`/`admin`, then it forces a password change |
-| slskd | `:5030` | login `slskd` / `SLSKD_WEB_PASS` from `.env` |
+| slskd | `:5030` | login `slskd` / `SLSKD_WEB_PASS` from `.env` — this is the Soulseek frontend |
 
-In Soulbeet, **Settings → Config**: slskd URL `http://slskd:5030`, API key =
-`SLSKD_API_KEY` from `.env`. **Settings → Library**: add `/music`. Then search
-and download — files land in `$DATA_ROOT/music`, tagged by beets.
+There is no account to link anywhere: the stack is pre-wired. Search and
+download in slskd — completed transfers are tagged by beets and filed into
+`$DATA_ROOT/music` within ~60s, then streamed by Navidrome.
 
 Skipped Soulseek credentials at install time? Add `SOULSEEK_USER` /
 `SOULSEEK_PASS` to `.env` and run `docker compose up -d slskd` — the stack
@@ -209,7 +211,7 @@ Data lives entirely under `DATA_ROOT`:
 
 | Path | Purpose |
 |---|---|
-| `data/` | Soulbeet DB, import logs |
+| `data/` | beets library DB, import logs |
 | `downloads/`, `incomplete/` | slskd transfers (`downloads/.staging` is used by external imports) |
 | `inbox/` | drop zone for external music (auto-imported within ~30s) |
 | `needs-attention/` | quarantine for items beets could not match |
@@ -217,9 +219,8 @@ Data lives entirely under `DATA_ROOT`:
 | `slskd/` | slskd config/logs |
 | `navidrome/` | Navidrome DB, cache, config |
 
-Ports can be changed in `.env` (`DASHBOARD_PORT`, `SOULBEET_PORT`,
-`SLSKD_PORT`, `SLSKD_PEER_PORT`, `NAVIDROME_PORT`); the dashboard reads them
-from its container environment, so its links and the setup page follow the
-override. If you forward anything on your router, forward only the Soulseek
+Ports can be changed in `.env` (`DASHBOARD_PORT`, `SLSKD_PORT`,
+`SLSKD_PEER_PORT`, `NAVIDROME_PORT`); the dashboard reads them from its
+container environment, so its links and the setup page follow the override. If you forward anything on your router, forward only the Soulseek
 peer port (`50300`) for better connectivity — the web UIs do not need to be
 public.
