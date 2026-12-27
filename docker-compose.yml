@@ -46,7 +46,9 @@ services:
       - "${DASHBOARD_PORT:-8080}:8080"
 
   soulbeet:
-    image: docker.io/docccccc/soulbeet:latest
+    # Upstream defaults to the "full" tag (beets plugins + Sonic audio
+    # analysis for Endless playback / Start Radio). Override via SOULBEET_TAG.
+    image: docker.io/docccccc/soulbeet:${SOULBEET_TAG:-latest-full}
     container_name: soulbeet
     restart: unless-stopped
     user: "${PUID:-1000}:${PGID:-1000}"
@@ -59,17 +61,32 @@ services:
       TZ: ${TZ:-UTC}
       # Writable home for beets/plugin caches (container runs as your UID).
       HOME: /tmp
+      # Linked stack: enables the Navidrome sections in Settings and the
+      # service-account wiring for library scans / rating sync.
+      SOULBEET_BUNDLED: "true"
+      NAVIDROME_URL: http://navidrome:4533
+      NAVIDROME_MUSIC_PATH: /music
+      SLSKD_URL: http://slskd:5030
+      SLSKD_API_KEY: ${SLSKD_API_KEY}
+      BEETS_ALBUM_MODE: ${BEETS_ALBUM_MODE:-auto}
     volumes:
       - ${DATA_ROOT:?set DATA_ROOT in .env}/data:/data
       - ${DATA_ROOT:?set DATA_ROOT in .env}/downloads:/downloads
       - ${DATA_ROOT:?set DATA_ROOT in .env}/music:/music
     tmpfs:
       - /tmp
+    healthcheck:
+      test: ["CMD", "/usr/bin/python3", "-c", "import os, urllib.request; port = os.environ.get('PORT', '9765'); urllib.request.urlopen(f'http://127.0.0.1:{port}/healthz', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 1m
     depends_on:
       - slskd
+      - navidrome
 
   slskd:
-    image: slskd/slskd:latest
+    image: slskd/slskd:0.26.2
     container_name: slskd
     restart: unless-stopped
     user: "${PUID:-1000}:${PGID:-1000}"
@@ -101,7 +118,7 @@ services:
       - "${SLSKD_PEER_PORT:-50300}:50300" # Soulseek peer port
 
   navidrome:
-    image: docker.io/deluan/navidrome:latest
+    image: docker.io/deluan/navidrome:0.66.0
     container_name: navidrome
     restart: unless-stopped
     user: "${PUID:-1000}:${PGID:-1000}"
