@@ -51,17 +51,21 @@ cd music-stack
 The installer:
 
 1. checks Docker and the architecture,
-2. generates `.env` with random secrets (it asks for your Soulseek
+2. checks that the ports it publishes (`8080`, `5030`, `50300`, `4533`)
+   are free — on a first run a conflict is resolved by picking the next
+   free port and recording it in `.env`; on a re-run it fails with a clear
+   "port in use" message instead of breaking silently,
+3. generates `.env` with random secrets (it asks for your Soulseek
    credentials; you can skip — the stack still starts and the setup page
    shows how to add them later),
-3. creates the data directories (default `~/music-stack`, override with
+4. creates the data directories (default `~/music-stack`, override with
    `DATA_ROOT=/mnt/bigdisk/music-stack ./install.sh`),
-4. installs the import timers (inbox + completed-slskd-downloads, and the
-   CD-rip timer if a drive is present), and warns if `loginctl
-   enable-linger` is still needed so they survive logout,
-5. starts the stack (`docker compose up -d --build`, so the locally built
+5. installs the import timers (inbox + completed-slskd-downloads, and the
+   CD-rip timer if a drive is present) and offers to enable `loginctl
+   enable-linger` for you, so they keep running after you log out,
+6. starts the stack (`docker compose up -d --build`, so the locally built
    dashboard image is always current) and waits until every service answers,
-6. prints the URLs and the **Setup & Help** page (`http://<host>:8080/setup`),
+7. prints the URLs and the **Setup & Help** page (`http://<host>:8080/setup`),
    which walks through the remaining first-run steps with live checks.
 
 On a fresh install with a graphical session it opens the setup page in your
@@ -221,6 +225,8 @@ Data lives entirely under `DATA_ROOT`:
 
 Ports can be changed in `.env` (`DASHBOARD_PORT`, `SLSKD_PORT`,
 `SLSKD_PEER_PORT`, `NAVIDROME_PORT`); the dashboard reads them from its
-container environment, so its links and the setup page follow the override. If you forward anything on your router, forward only the Soulseek
+container environment, so its links and the setup page follow the override.
+(`install.sh` writes the ports it resolved into `.env` on first run; if a
+port is taken on a later run it tells you which variable to change.) If you forward anything on your router, forward only the Soulseek
 peer port (`50300`) for better connectivity — the web UIs do not need to be
 public.

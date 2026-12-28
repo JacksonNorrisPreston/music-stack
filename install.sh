@@ -53,6 +53,75 @@ if [[ -f "$ENV_FILE" ]]; then
   source "$ENV_FILE"
 else
   first_run=1
+fi
+
+# --------------------------------------------------------------- ports ----
+# Make sure every published port is actually free before starting anything.
+# Fresh install: a conflict is resolved by picking the next free port (it
+# gets written into the generated .env). Re-run: ports come from .env, so a
+# conflict is a hard error pointing at the variable to change — silently
+# picking a new port there would break links the user has already shared.
+
+port_in_use() { (exec 3<>"/dev/tcp/127.0.0.1/$1") >/dev/null 2>&1; }
+
+# Ports published by our own stack do not count as conflicts: a re-run of
+# this idempotent installer finds its own containers already listening.
+own_ports=""
+while read -r p; do [[ -n "$p" ]] && own_ports+=" $p"; done < <(
+  docker ps --filter name=dashboard --filter name=slskd --filter name=navidrome \
+            --format '{{.Names}}' 2>/dev/null \
+    | while read -r c; do docker port "$c" 2>/dev/null; done \
+    | sed -nE 's#.*[^0-9]([0-9]+)$#\1#p'   # "8080/tcp -> 0.0.0.0:8081" -> 8081
+)
+
+port_free() { # port -> 0 if free (or held by our own stack)
+  local p="$1"
+  port_in_use "$p" || return 0
+  case " $own_ports " in *" $p "*) return 0 ;; esac
+  return 1
+}
+
+pick_free_port() { # default -> next free port at or above the default
+  local p="$1"
+  while ! port_free "$p"; do
+    (( p += 1 ))
+    (( p < 65536 )) || die "no free port found at or above $1"
+  done
+  echo "$p"
+}
+
+port_holder() { # best-effort "what is on this port", for the error message
+  ss -ltnp "sport = :$1" 2>/dev/null | tail -n +2 | head -1 || true
+}
+
+for var in DASHBOARD_PORT SLSKD_PORT SLSKD_PEER_PORT NAVIDROME_PORT; do
+  cur="${!var:-}"
+  if [[ -z "$cur" ]]; then
+    case "$var" in
+      DASHBOARD_PORT)  cur=8080 ;;
+      SLSKD_PORT)      cur=5030 ;;
+      SLSKD_PEER_PORT) cur=50300 ;;
+      NAVIDROME_PORT)  cur=4533 ;;
+    esac
+  fi
+  if ! port_free "$cur"; then
+    if (( first_run )); then
+      cur="$(pick_free_port "$cur")"
+      log "$var: default port was in use — using $cur (written to $ENV_FILE)"
+    else
+      msg="$var=$cur is already in use by another service."
+      holder="$(port_holder "$cur")"
+      [[ -n "$holder" ]] && msg+="
+$holder"
+      msg+="
+Set $var to a free port in $ENV_FILE (or stop that service) and re-run."
+      die "$msg"
+    fi
+  fi
+  export "$var=$cur"
+done
+
+if (( first_run )); then
   log "creating $ENV_FILE"
   soulseek_user=""
   soulseek_pass=""
@@ -71,6 +140,11 @@ SLSKD_WEB_PASS=$(gen_secret)
 SOULSEEK_USER=$soulseek_user
 SOULSEEK_PASS=$soulseek_pass
 TZ=${TZ:-UTC}
+# Host ports (install.sh resolves conflicts before writing; change here).
+DASHBOARD_PORT=$DASHBOARD_PORT
+SLSKD_PORT=$SLSKD_PORT
+SLSKD_PEER_PORT=$SLSKD_PEER_PORT
+NAVIDROME_PORT=$NAVIDROME_PORT
 # Set to 0 to hide the copyable .env values on the dashboard /setup page.
 #SETUP_SHOW_SECRETS=1
 EOF
@@ -170,9 +244,26 @@ fi
 # The inbox/CD timers are systemd *user* units: they stop when you log out
 # unless lingering is enabled for this user.
 if command -v systemctl >/dev/null 2>&1 && command -v loginctl >/dev/null 2>&1; then
-  linger="$(loginctl show-user "${USER:-$(id -un)}" -p Linger --value 2>/dev/null || true)"
+  linger_user="${USER:-$(id -un)}"
+  linger="$(loginctl show-user "$linger_user" -p Linger --value 2>/dev/null || true)"
   if [[ "$linger" != "yes" ]]; then
-    warn "systemd user timers stop when you log out — enable lingering once: sudo loginctl enable-linger ${USER:-$(id -un)}"
+    # A user may enable lingering for themselves (no sudo needed), so offer
+    # to do it right here instead of leaving the timers one logout away from
+    # silently stopping.
+    if [[ -t 0 && -t 1 ]]; then
+      read -r -p "Enable systemd lingering so the import timers keep running after logout? [Y/n] " enable_linger
+      if [[ "${enable_linger}" != [nN]* ]]; then
+        if loginctl enable-linger "$linger_user" >/dev/null 2>&1; then
+          log "lingering enabled for $linger_user — the timers survive logout"
+        else
+          warn "could not enable lingering automatically — run once: sudo loginctl enable-linger $linger_user"
+        fi
+      else
+        warn "skipped — systemd user timers stop when you log out; re-enable with: sudo loginctl enable-linger $linger_user"
+      fi
+    else
+      warn "systemd user timers stop when you log out — enable lingering once: sudo loginctl enable-linger $linger_user"
+    fi
   fi
 fi
 
