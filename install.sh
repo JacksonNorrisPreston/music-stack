@@ -315,7 +315,12 @@ fi
 dash_port="${DASHBOARD_PORT:-8080}"
 dash_url="http://localhost:$dash_port/"
 setup_url="http://localhost:$dash_port/setup"
-lan_ip="$(hostname -I 2>/dev/null | awk '{print $1}')"
+# hostname(1) varies: util-linux/Debian support -I, Arch's inetutils does
+# not (it exits 64) — and under pipefail that would kill the script here.
+# Fall back to iproute2 either way.
+lan_ip="$(hostname -I 2>/dev/null | awk '{print $1}' || true)"
+[[ -n "$lan_ip" ]] || lan_ip="$(ip -4 -o addr show scope global 2>/dev/null \
+  | awk '{split($4,a,"/"); print a[1]; exit}' || true)"
 echo
 if (( services_failed )); then
   log "music-stack started, but some services are not answering yet."
