@@ -145,10 +145,8 @@
   <section class="panel">
     <h2>Import music</h2>
     <p class="hint">
-      Drop folders&rsquo; contents, album archives (.zip/.7z/.rar/.tar.*) or single files
-      here. They land in the inbox and are tagged and filed into the library
-      automatically within ~30 seconds. Anything beets cannot match confidently
-      shows up under &ldquo;Needs attention&rdquo;.
+      Drop music here &mdash; folders, archives or files. Tagged and filed
+      automatically; unmatched items land in &ldquo;Needs attention&rdquo;.
     </p>
     <div id="dropzone" tabindex="0" role="button" aria-label="Upload music">
       <span class="big">&#8681;</span>
@@ -163,7 +161,7 @@
 
     <div class="status-cols">
       <div>
-        <h3>In inbox (awaiting import)</h3>
+        <h3>In inbox</h3>
         <ul id="inbox-list"></ul>
       </div>
       <div>
@@ -175,11 +173,11 @@
 
   <section class="panel">
     <h2>Connections</h2>
-    <p class="hint">Live probes from the dashboard container. Gray means not checked yet.</p>
+    <p class="hint">Live status. Gray = not checked yet.</p>
     <ul class="conn-list">
-      <li><span class="dot" id="conn-slskd"></span>Soulseek (via slskd)<span class="detail" id="conn-slskd-detail"></span></li>
+      <li><span class="dot" id="conn-slskd"></span>Soulseek<span class="detail" id="conn-slskd-detail"></span></li>
       <li><span class="dot" id="conn-dlimport"></span>Downloads importer<span class="detail" id="conn-dlimport-detail"></span></li>
-      <li><span class="dot" id="conn-watcher"></span>Inbox watcher (timer)<span class="detail" id="conn-watcher-detail"></span></li>
+      <li><span class="dot" id="conn-watcher"></span>Inbox watcher<span class="detail" id="conn-watcher-detail"></span></li>
       <li><span class="dot" id="conn-cd"></span>CD drive<span class="detail" id="conn-cd-detail"></span></li>
     </ul>
   </section>
@@ -187,33 +185,33 @@
   <nav class="grid">
     <a class="card" id="navidrome" href="#">
       <h2>Navidrome<span class="dot" id="navidrome-dot"></span></h2>
-      <p>Stream and browse your library. Create the admin user on first visit.</p>
+      <p>Stream and browse your library. First visit: create the admin user.</p>
       <span class="port" id="navidrome-port"></span>
     </a>
     <a class="card" id="slskd" href="#">
       <h2>slskd<span class="dot" id="slskd-dot"></span></h2>
-      <p>Soulseek client: search and download music, shares, chat and user info. Completed downloads are imported automatically.</p>
+      <p>Search and download music. Finished downloads import automatically.</p>
       <span class="port" id="slskd-port"></span>
     </a>
     <a class="card" href="https://listenbrainz.org/profile/" target="_blank" rel="noopener">
       <h2>ListenBrainz</h2>
-      <p>Manage your scrobbler profile and user token for Navidrome.</p>
+      <p>Scrobbler profile and Navidrome token.</p>
       <span class="port">listenbrainz.org</span>
     </a>
     <a class="card" href="https://login.tailscale.com/" target="_blank" rel="noopener">
       <h2>Tailscale</h2>
-      <p>Admin console: devices, tailnet name and ACLs for remote access.</p>
+      <p>Devices and ACLs for remote access.</p>
       <span class="port">tailscale.com</span>
     </a>
     <a class="card" href="/setup">
       <h2>Setup &amp; Help</h2>
-      <p>First-run checklist, copyable setup values, and how-to guides for the whole stack.</p>
+      <p>First-run checklist, copyable values, and how-to guides.</p>
       <span class="port">/setup</span>
     </a>
   </nav>
 
   <footer>
-    Links follow the host you opened this page from (localhost, LAN or tailnet).<br>
+    Links follow this page&rsquo;s host.<br>
     New here? <a href="/setup">Setup &amp; Help</a>
   </footer>
 
