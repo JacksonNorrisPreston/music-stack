@@ -43,7 +43,7 @@ import zone that feeds the inbox.
 ## Quick start
 
 ```bash
-git clone <this repo> music-stack   # or copy the folder
+git clone https://github.com/JacksonNorrisPreston/music-stack music-stack
 cd music-stack
 ./install.sh
 ```
