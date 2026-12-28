@@ -231,3 +231,14 @@ container environment, so its links and the setup page follow the override.
 port is taken on a later run it tells you which variable to change.) If you forward anything on your router, forward only the Soulseek
 peer port (`50300`) for better connectivity — the web UIs do not need to be
 public.
+
+## License
+
+The code in this repository is [ISC licensed](LICENSE).
+
+It orchestrates third-party projects that keep their own licenses — most
+notably slskd (AGPL-3.0), Navidrome (GPL-3.0), beets (MIT) and Flask
+(BSD-3-Clause); they run as separate, unmodified processes/containers and
+are not part of this license. The one exception is the two enrichment plugins
+in `beets/plugins/`, vendored from [Soulbeet](https://github.com/terry90/soulbeet)
+(MIT) and remaining under that license — see `beets/plugins/README.md`.

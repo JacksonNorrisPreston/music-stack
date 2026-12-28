@@ -8,5 +8,6 @@ with what already imported your library:
 - `mbenrich.py` — MusicBrainz genre enrichment (replaces the dead Last.fm
   key in beets' bundled lastgenre) and singleton cover art.
 
-They carry no license header in the Soulbeet image; they are used here as-is
-for a private stack. Upstream: https://github.com/terry90/soulbeet
+They carry no license header in the Soulbeet image; Soulbeet itself is
+MIT-licensed, so these two files remain under that license (attribution per
+its upstream copyright). Upstream: https://github.com/terry90/soulbeet
