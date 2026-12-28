@@ -197,25 +197,29 @@ if [[ -z "$cd_drive" ]]; then
   log "no optical drive — skipping the CD ripper"
 else
   log "optical drive detected: $cd_drive"
-  if ! command -v cd-paranoia >/dev/null 2>&1 || ! command -v flac >/dev/null 2>&1 \
+  if ! { command -v cd-paranoia >/dev/null 2>&1 || command -v cdparanoia >/dev/null 2>&1; } \
+     || ! command -v flac >/dev/null 2>&1 \
      || ! command -v eject >/dev/null 2>&1; then
     do_install="y"
     if [[ -t 0 ]]; then
-      read -r -p "Install CD ripping tools (cdparanoia, flac, eject, python-discid)? [Y/n] " do_install
+      read -r -p "Install CD ripping tools (cdparanoia, flac, eject, discid bindings)? [Y/n] " do_install
     fi
     if [[ "$do_install" != [nN]* ]]; then
       if command -v pacman >/dev/null 2>&1; then
         sudo pacman -S --needed --noconfirm cdparanoia flac python-discid eject \
           || warn "could not install CD tools — see README (Ripping CDs)"
       elif command -v apt-get >/dev/null 2>&1; then
-        sudo apt-get install -y cdparanoia flac python3-discid eject \
+        # Debian/Ubuntu: the discid module is python3-libdiscid (python3-discid
+        # is the Arch name); cd-discid is a small CLI fallback for the tagger.
+        sudo apt-get install -y cdparanoia flac python3-libdiscid cd-discid eject \
           || warn "could not install CD tools — see README (Ripping CDs)"
       elif command -v dnf >/dev/null 2>&1; then
-        sudo dnf install -y cdparanoia flac python3-discid eject \
-          || sudo dnf install -y libcdio-paranoia flac python3-discid eject \
+        sudo dnf install -y cdparanoia flac python3-libdiscid eject \
+          || sudo dnf install -y libcdio-paranoia flac python-discid eject \
           || warn "could not install CD tools — see README (Ripping CDs)"
       elif command -v zypper >/dev/null 2>&1; then
         sudo zypper --non-interactive install cdparanoia flac python3-discid eject \
+          || sudo zypper --non-interactive install cdparanoia flac python-discid eject \
           || warn "could not install CD tools — see README (Ripping CDs)"
       else
         warn "no known package manager — install cd-paranoia, flac and eject manually (README: Ripping CDs)"
@@ -225,7 +229,8 @@ else
     fi
   fi
 
-  if command -v cd-paranoia >/dev/null 2>&1 && command -v flac >/dev/null 2>&1 \
+  if { command -v cd-paranoia >/dev/null 2>&1 || command -v cdparanoia >/dev/null 2>&1; } \
+     && command -v flac >/dev/null 2>&1 \
      && command -v systemctl >/dev/null 2>&1 && systemctl --user daemon-reload >/dev/null 2>&1; then
     log "installing the cd-rip timer"
     install -d "$HOME/.config/systemd/user"

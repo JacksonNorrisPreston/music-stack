@@ -156,8 +156,9 @@ drive state; the log is `$DATA_ROOT/data/cd-rip.log`. Manual rip:
 `./cd-rip.sh`.
 
 Requirements: `cd-paranoia`, `flac` and `eject` (installed by `install.sh`
-where a package manager is recognised). For MusicBrainz tagging, `python3-discid`
-(or `cd-discid`) — without them the rip is left untagged and beets may not
+where a package manager is recognised). For MusicBrainz tagging, the discid
+bindings (`python3-libdiscid` on Debian/Ubuntu, `python-discid` on Arch; the
+`cd-discid` CLI also works) — without them the rip is left untagged and beets may not
 be able to match it, in which case it lands in `needs-attention/` like any
 other unmatched item.
 

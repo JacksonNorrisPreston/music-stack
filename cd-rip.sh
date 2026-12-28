@@ -75,13 +75,24 @@ if ! flock -n 9; then
   exit 0
 fi
 
-for tool in cd-paranoia flac; do
+for tool in flac; do
   command -v "$tool" >/dev/null 2>&1 || {
     write_status error "$tool not installed"
     log "$tool not installed — see README (Ripping CDs)"
     exit 1
   }
 done
+# The paranoia binary is called cd-paranoia on Arch but cdparanoia on
+# Debian/Ubuntu — accept either.
+if command -v cd-paranoia >/dev/null 2>&1; then
+  PARANOIA=cd-paranoia
+elif command -v cdparanoia >/dev/null 2>&1; then
+  PARANOIA=cdparanoia
+else
+  write_status error "cd-paranoia not installed"
+  log "cd-paranoia not installed — see README (Ripping CDs)"
+  exit 1
+fi
 
 drive=$(find_drive) || {
   write_status no_drive "no optical drive found"
@@ -140,7 +151,7 @@ write_status ripping "ripping $drive"
 log "=== disc in $drive -> $work"
 
 cd "$work" || exit 1
-if ! cd-paranoia -B -w -q -d "$drive" >> "$LOG" 2>&1; then
+if ! "$PARANOIA" -B -w -q -d "$drive" >> "$LOG" 2>&1; then
   write_status error "cd-paranoia failed (see log)"
   log "cd-paranoia FAILED"
   cd .. && rm -rf -- "$work"

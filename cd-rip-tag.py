@@ -23,12 +23,16 @@ UA = "music-stack-cdrip/1.0 (self-hosted music stack)"
 
 
 def get_disc_id(drive: str):
-    try:
-        import discid  # type: ignore
+    for mod in ("discid", "libdiscid"):
+        # Arch's python-discid installs `discid`; Debian/Ubuntu's
+        # python3-libdiscid installs `libdiscid` (same read().id API).
+        try:
+            import importlib
 
-        return discid.read(drive).id
-    except Exception:
-        pass
+            discid = importlib.import_module(mod)  # type: ignore
+            return discid.read(drive).id
+        except Exception:
+            pass
     try:
         out = subprocess.run(
             ["cd-discid", drive], capture_output=True, text=True, timeout=10
