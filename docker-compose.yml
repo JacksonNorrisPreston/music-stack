@@ -28,14 +28,13 @@ services:
       NAVIDROME_PORT: ${NAVIDROME_PORT:-4533}
       SLSKD_PORT: ${SLSKD_PORT:-5030}
       SLSKD_PEER_PORT: ${SLSKD_PEER_PORT:-50300}
-      # Setup/help page values (display only; Soulseek password stays out).
-      DATA_ROOT: ${DATA_ROOT:?set DATA_ROOT in .env}
+      # Setup page values (display only; Soulseek password stays out).
       SLSKD_WEB_USER: ${SLSKD_WEB_USER:-slskd}
       SLSKD_WEB_PASS: ${SLSKD_WEB_PASS:-}
       SOULSEEK_USER: ${SOULSEEK_USER:-}
       SOULSEEK_PASS_SET: ${SOULSEEK_PASS:+set}
       # The dashboard has no login; set SETUP_SHOW_SECRETS=0 in .env to hide
-      # the copyable .env values on the setup page.
+      # the slskd web login on the setup page.
       SETUP_SHOW_SECRETS: ${SETUP_SHOW_SECRETS:-1}
     volumes:
       - ./dashboard:/srv/dashboard:ro
@@ -82,7 +81,7 @@ services:
     user: "${PUID:-1000}:${PGID:-1000}"
     environment:
       # Soulseek network account. Empty is allowed: the stack still starts and
-      # the setup page shows how to fill these in and restart slskd.
+      # the setup page shows how to add the account.
       SLSKD_SLSK_USERNAME: ${SOULSEEK_USER:-}
       SLSKD_SLSK_PASSWORD: ${SOULSEEK_PASS:-}
       # Must match the published port below: slskd tells peers this number.

@@ -204,15 +204,15 @@
       <span class="port">tailscale.com</span>
     </a>
     <a class="card" href="/setup">
-      <h2>Setup &amp; Help</h2>
-      <p>First-run checklist, copyable values, and how-to guides.</p>
+      <h2>Setup</h2>
+      <p>First-run checklist and the slskd login.</p>
       <span class="port">/setup</span>
     </a>
   </nav>
 
   <footer>
     Links follow this page&rsquo;s host.<br>
-    New here? <a href="/setup">Setup &amp; Help</a>
+    New here? <a href="/setup">Setup</a>
   </footer>
 
 <script>
@@ -252,8 +252,7 @@
       const left = s.required_total - s.required_done;
       b.href = "/setup";
       b.className = "banner show";
-      b.textContent = `First-run setup: ${left} step${left === 1 ? "" : "s"} left \u2014 ` +
-        `open Setup & Help \u2192`;
+      b.textContent = `First-run setup: ${left} step${left === 1 ? "" : "s"} left \u2192`;
     } catch (e) { /* server briefly down; retry next tick */ }
   }
   (async () => {
