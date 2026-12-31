@@ -37,7 +37,7 @@ cd "$(dirname "$0")"
 # Load .env (DATA_ROOT etc.) if present.
 if [[ -f .env ]]; then set -a; source .env; set +a; fi
 
-ROOT="${DATA_ROOT:-$HOME/music-stack}"
+ROOT="${DATA_ROOT:-$HOME/music-stack-data}"
 DL_HOST="$ROOT/downloads"
 NEEDS_HOST="$ROOT/needs-attention"
 STAGING_HOST="$DL_HOST/.staging"
@@ -96,6 +96,17 @@ has_audio() { # dir -> true if any audio file remains
     else args+=(-o -iname "*.$ext"); fi
   done
   find "$1" -type f \( "${args[@]}" \) -print -quit 2>/dev/null | grep -q .
+}
+
+extract() { # tool archive dir -> use the tool, or bsdtar if it is missing
+  local tool="$1"
+  command -v "$tool" >/dev/null 2>&1 || tool=bsdtar
+  case "$tool" in
+    unzip)  unzip -qq -o "$2" -d "$3" ;;
+    7z)     7z x -y "-o$3" "$2" >/dev/null ;;
+    unrar)  unrar x -inul "$2" "$3/" ;;
+    bsdtar) bsdtar -xf "$2" -C "$3" ;;
+  esac
 }
 
 quarantine() { # src -> move under needs-attention/
@@ -169,9 +180,9 @@ for a in "${args[@]}"; do
     log "==> importing $a"
     ok=1
     case "$base" in
-      *.zip) unzip -qq -o "$a" -d "$work"            || ok=0 ;;
-      *.7z)  7z x -y "-o$work" "$a" >/dev/null       || ok=0 ;;
-      *.rar) unrar x -inul "$a" "$work/"             || ok=0 ;;
+      *.zip) extract unzip "$a" "$work" || ok=0 ;;
+      *.7z)  extract 7z    "$a" "$work" || ok=0 ;;
+      *.rar) extract unrar "$a" "$work" || ok=0 ;;
       *.tar|*.tar.gz|*.tgz|*.tar.bz2|*.tar.xz)
              tar xf "$a" -C "$work"                  || ok=0 ;;
       *) if [ -d "$a" ]; then cp -a "$a/." "$work/"; else cp -L "$a" "$work/"; fi ;;

@@ -7,7 +7,7 @@ set -uo pipefail
 cd "$(dirname "$0")"
 
 if [[ -f .env ]]; then set -a; source .env; set +a; fi
-ROOT="${DATA_ROOT:-$HOME/music-stack}"
+ROOT="${DATA_ROOT:-$HOME/music-stack-data}"
 INBOX="$ROOT/inbox"
 NEEDS="$ROOT/needs-attention"
 LOG="$ROOT/data/inbox-import.log"

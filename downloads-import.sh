@@ -14,7 +14,7 @@ set -uo pipefail
 cd "$(dirname "$0")"
 
 if [[ -f .env ]]; then set -a; source .env; set +a; fi
-ROOT="${DATA_ROOT:-$HOME/music-stack}"
+ROOT="${DATA_ROOT:-$HOME/music-stack-data}"
 DL_HOST="$ROOT/downloads"
 DATA_HOST="$ROOT/data"
 LOG="$DATA_HOST/downloads-import.log"
@@ -43,7 +43,7 @@ python3 - "$SLSKD_URL" "$API_KEY" <<'PYEOF' >> "$LOG" 2>&1
 import json, os, subprocess, sys, urllib.request, datetime
 
 url, key = sys.argv[1], sys.argv[2]
-root = os.environ.get("DATA_ROOT", os.path.expanduser("~/music-stack"))
+root = os.environ.get("DATA_ROOT", os.path.expanduser("~/music-stack-data"))
 dl_root = os.path.join(root, "downloads")
 seen_file = os.path.join(root, "data", ".downloads-imported")
 TEMPFAIL = 75  # import-external.sh: docker/beets unavailable, try again later
