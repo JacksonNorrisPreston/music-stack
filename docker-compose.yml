@@ -85,6 +85,8 @@ services:
       # the setup page shows how to fill these in and restart slskd.
       SLSKD_SLSK_USERNAME: ${SOULSEEK_USER:-}
       SLSKD_SLSK_PASSWORD: ${SOULSEEK_PASS:-}
+      # Must match the published port below: slskd tells peers this number.
+      SLSKD_SLSK_LISTEN_PORT: ${SLSKD_PEER_PORT:-50300}
       # Web UI / API
       SLSKD_USERNAME: ${SLSKD_WEB_USER:-slskd}
       SLSKD_PASSWORD: ${SLSKD_WEB_PASS:?set SLSKD_WEB_PASS in .env}
@@ -105,7 +107,7 @@ services:
       - ${DATA_ROOT:?set DATA_ROOT in .env}/music:/music:ro
     ports:
       - "${SLSKD_PORT:-5030}:5030"     # slskd web UI / API
-      - "${SLSKD_PEER_PORT:-50300}:50300" # Soulseek peer port
+      - "${SLSKD_PEER_PORT:-50300}:${SLSKD_PEER_PORT:-50300}" # Soulseek peer port
 
   navidrome:
     image: docker.io/deluan/navidrome:0.66.0

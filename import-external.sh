@@ -27,6 +27,9 @@
 #     instead of being left behind — except in -i mode, where it stays in
 #     place for you to deal with.
 #
+# Exit status: 0 ok, 1 something failed, 75 docker or the beets container is
+# not available (nothing was consumed; the timers retry on the next scan).
+#
 # Files are MOVED, so finish seeding a torrent before importing it.
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -41,16 +44,20 @@ STAGING_HOST="$DL_HOST/.staging"
 BEET_LIB=/data/beets-libraries/music/.beets_library.db   # inside the container
 AUDIO_EXTS=(flac mp3 ogg oga opus m4a aac wav wma ape mpc tak wv aiff aif)
 
+EX_TEMPFAIL=75
+
 log() { printf '%s %s\n' "$(date -Is)" "$*"; }
 
-usage() { sed -n '2,32p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+usage() { sed -n '2,35p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 
 # ------------------------------------------------------------- docker ------
 
 if ! docker ps >/dev/null 2>&1; then
   # Docker unreachable from this shell: usually it predates the docker-group
   # change. Re-run ourselves with the group applied (no re-login needed).
-  if [ -z "${Y2_DOCKER_GROUP:-}" ] && command -v newgrp >/dev/null 2>&1; then
+  # Only for members of the group: newgrp would ask others for a password.
+  if [ -z "${Y2_DOCKER_GROUP:-}" ] && id -nG "$(id -un)" | grep -qw docker \
+     && command -v newgrp >/dev/null 2>&1; then
     export Y2_DOCKER_GROUP=1
     quoted=$(printf ' %q' "$@")
     exec newgrp docker <<EOS
@@ -58,15 +65,22 @@ exec "$0"$quoted
 EOS
   fi
   echo "Cannot reach the Docker daemon:" >&2
-  docker ps 2>&1 | head -3 >&2
-  exit 1
+  docker ps 2>&1 | head -3 >&2 || true
+  exit "$EX_TEMPFAIL"
 fi
 
-if ! docker ps --format '{{.Names}}' | grep -qx beets; then
+# Which run of the container this is; changes if it stops, restarts or is
+# recreated, so a failed import can be told apart from an interrupted one.
+beets_run() {
+  docker inspect -f '{{.State.Status}} {{.Id}} {{.State.StartedAt}}' beets 2>/dev/null || true
+}
+
+started_with="$(beets_run)"
+if [[ "$started_with" != "running "* ]]; then
   echo "The beets container is not running." >&2
   docker ps -a --filter name=beets --format '  {{.Status}}' >&2
   echo "Start the stack with: docker compose up -d   (or re-run ./install.sh)" >&2
-  exit 1
+  exit "$EX_TEMPFAIL"
 fi
 
 # The library DB is created on the first import; make sure the directory
@@ -190,6 +204,13 @@ for a in "${args[@]}"; do
       rm -f -- "$a"
       log "removed consumed source: $a"
     fi
+  elif sleep 2; [[ "$(beets_run)" != "$started_with" ]]; then
+    # (The pause gives docker time to notice that the container died.)
+    # The container went away mid-import (restart, update): not the music's
+    # fault. Drop our staging copy, keep the source, and let the caller retry.
+    log "beets stopped during the import of $a; not consumed, retry later"
+    [ -z "$staged" ] || rm -rf -- "$work"
+    exit "$EX_TEMPFAIL"
   else
     log "beets import failed for $a"
     if [ -z "$INTERACTIVE" ]; then

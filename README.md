@@ -109,8 +109,8 @@ token before exposing it anywhere else.
 ## Importing music
 
 Downloads queued in slskd are imported automatically: `downloads-import.timer`
-(every 60s) polls slskd's API for completed transfers and hands each one to
-`import-external.sh`. Music that arrives another way — torrents, rips, any
+(every 60s) polls slskd's API and hands each folder to `import-external.sh`
+once all of its transfers have finished. Music that arrives another way — torrents, rips, any
 thing — has two routes into the library, both using the same beets config and
 library database, so tagging and duplicate detection stay consistent:
 
@@ -130,7 +130,8 @@ Accepted inputs: folders, archives (`.zip`/`.7z`/`.rar`/`.tar.*`) and single
 audio files. Matched albums are **moved** into the library (finish seeding
 before importing a torrent); anything beets cannot match confidently is
 quarantined to `$DATA_ROOT/needs-attention/` (shown on the dashboard) rather
-than silently lost — use `-i` or `-a` for those.
+than silently lost — use `-i` or `-a` for those. If Docker or beets is not
+running, items stay where they are and are retried on the next scan.
 
 ```bash
 systemctl --user status inbox-import.timer   # watcher status
@@ -180,7 +181,8 @@ download in slskd — completed transfers are tagged by beets and filed into
 `$DATA_ROOT/music` within ~60s, then streamed by Navidrome.
 
 Skipped Soulseek credentials at install time? Add `SOULSEEK_USER` /
-`SOULSEEK_PASS` to `.env` and run `docker compose up -d slskd` — the stack
+`SOULSEEK_PASS` to `.env` (in single quotes, so symbols in the password are
+safe) and run `docker compose up -d slskd` — the stack
 starts fine without them; slskd just shows as not connected until they are set.
 
 ## Listening on your phone
@@ -227,6 +229,7 @@ Data lives entirely under `DATA_ROOT`:
 Ports can be changed in `.env` (`DASHBOARD_PORT`, `SLSKD_PORT`,
 `SLSKD_PEER_PORT`, `NAVIDROME_PORT`); the dashboard reads them from its
 container environment, so its links and the setup page follow the override.
+The containers run as `PUID`:`PGID`, which `install.sh` sets to your user.
 (`install.sh` writes the ports it resolved into `.env` on first run; if a
 port is taken on a later run it tells you which variable to change.) If you forward anything on your router, forward only the Soulseek
 peer port (`50300`) for better connectivity — the web UIs do not need to be

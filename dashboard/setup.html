@@ -222,8 +222,9 @@
           <p>slskd cannot register an account &mdash; create one once in the official
              <a href="https://www.slsknet.org/news/node/1" target="_blank" rel="noopener">SoulseekQt client</a>.
              Then put it in <code>.env</code> in the repo directory on the server and restart slskd:</p>
-          <pre>SOULSEEK_USER=your-name
-SOULSEEK_PASS=your-password</pre>
+          <pre>SOULSEEK_USER='your-name'
+SOULSEEK_PASS='your-password'</pre>
+          <p>Keep the single quotes: without them, spaces and symbols in a password break the file.</p>
           <pre>docker compose up -d slskd</pre>
           <p>For better connectivity you can also forward TCP <code id="peer-port">50300</code> on your router;
              the web UIs never need to be public.</p>
