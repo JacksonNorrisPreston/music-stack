@@ -7,7 +7,7 @@ set -uo pipefail
 cd "$(dirname "$0")"
 
 if [[ -f .env ]]; then set -a; source .env; set +a; fi
-ROOT="${DATA_ROOT:-$HOME/music-stack}"
+ROOT="${DATA_ROOT:-$HOME/music-stack-data}"
 INBOX="$ROOT/inbox"
 NEEDS="$ROOT/needs-attention"
 LOG="$ROOT/data/inbox-import.log"
@@ -32,7 +32,14 @@ for item in "${items[@]}"; do
   case "$name" in .*|*.partial) continue ;; esac
 
   echo "$(date -Is) === $name" >> "$LOG"
-  if ./import-external.sh "$item" >> "$LOG" 2>&1; then
+  rc=0
+  ./import-external.sh "$item" >> "$LOG" 2>&1 || rc=$?
+  if (( rc == 75 )); then
+    # Docker or beets is not up (boot, restart, update): leave everything in
+    # the inbox and try again on the next scan.
+    echo "$(date -Is) beets is not available; will retry: $name" >> "$LOG"
+    exit 0
+  elif (( rc == 0 )); then
     # import-external.sh removes consumed archives/files itself; folders it
     # leaves in place, but the inbox is a drop zone — remove what is left.
     [ -e "$item" ] && rm -rf -- "$item"

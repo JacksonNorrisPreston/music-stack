@@ -3,7 +3,7 @@
 Serves dashboard/index.html and dashboard/setup.html, accepts music drops
 (POST /api/upload) into the inbox folder that inbox-import.timer watches,
 reports what is pending (GET /api/status), probes the other stack services
-(GET /api/health), and feeds the first-run setup/help page (GET /api/setup,
+(GET /api/health), and feeds the first-run setup page (GET /api/setup,
 GET /api/config). Runs inside the `dashboard` container; /inbox,
 /needs-attention and /hostdata are bind mounts from DATA_ROOT.
 """
@@ -37,17 +37,15 @@ PUBLIC_PORTS = {
     "slskd": int(os.environ.get("SLSKD_PORT", "5030")),
     "slskd_peer": int(os.environ.get("SLSKD_PEER_PORT", "50300")),
 }
-# Host-side storage root, shown in the help text (display only).
-DATA_ROOT_SHOWN = os.environ.get("DATA_ROOT", "~/music-stack")
 
-# Setup page values. Only the slskd web login/API key and the Soulseek
-# username are passed in; the Soulseek password never leaves .env.
+# Setup page values: the slskd web login and the Soulseek username. The
+# Soulseek password never leaves .env.
 SLSKD_WEB_USER = os.environ.get("SLSKD_WEB_USER", "slskd")
 SLSKD_WEB_PASS = os.environ.get("SLSKD_WEB_PASS", "")
 SOULSEEK_USER = os.environ.get("SOULSEEK_USER", "")
 SOULSEEK_PASS_SET = bool(os.environ.get("SOULSEEK_PASS_SET", ""))
-# The dashboard has no login, so revealing .env secrets on the setup page can
-# be switched off with SETUP_SHOW_SECRETS=0 in .env.
+# The dashboard has no login, so revealing the slskd web login on the setup
+# page can be switched off with SETUP_SHOW_SECRETS=0 in .env.
 SHOW_SECRETS = os.environ.get("SETUP_SHOW_SECRETS", "1").strip().lower() not in (
     "0", "false", "no", "off",
 )
@@ -122,13 +120,8 @@ def setup_page():
 
 @app.get("/api/config")
 def config():
-    """Link targets and display values for the dashboard and setup pages."""
-    return jsonify({
-        "ports": PUBLIC_PORTS,
-        "data_root": DATA_ROOT_SHOWN,
-        "slskd_internal_url": SLSKD_URL,
-        "show_secrets": SHOW_SECRETS,
-    })
+    """Link targets for the dashboard and setup pages."""
+    return jsonify({"ports": PUBLIC_PORTS})
 
 
 @app.get("/api/status")
@@ -296,12 +289,11 @@ def check_soulseek_account() -> dict:
 
 def check_beets_library() -> dict:
     """The beets library DB ($DATA_ROOT/data/beets-libraries/music/
-    .beets_library.db) is created on the first import. Its presence means
-    the tag-and-file pipeline has run at least once."""
+    .beets_library.db) is created on the first import, but stays empty until
+    beets has matched something."""
     path = os.path.join(HOSTDATA, "beets-libraries", "music", ".beets_library.db")
     if not os.path.exists(path):
-        return {"status": "todo",
-                "detail": "no imports yet — download something in slskd or drop music in the inbox"}
+        return {"status": "todo", "detail": "nothing imported yet"}
     try:
         con = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=2)
         try:
@@ -310,7 +302,9 @@ def check_beets_library() -> dict:
             con.close()
     except sqlite3.Error as e:
         return {"status": "warn", "detail": f"library DB unreadable: {e}"}
-    return {"status": "done", "detail": f"{items} item(s) in the library"}
+    if not items:
+        return {"status": "todo", "detail": "nothing matched yet — see “Needs attention” on the dashboard"}
+    return {"status": "done", "detail": f"{items} track{'' if items == 1 else 's'} in the library"}
 
 
 def check_inbox_watcher_setup() -> dict:
@@ -331,50 +325,33 @@ def check_downloads_importer_setup() -> dict:
     return {"status": "warn", "detail": w["detail"]}
 
 
-def check_cd_rip_setup() -> dict:
-    cd = check_cd_rip()
-    detail = cd.get("detail", "")
-    if "no optical drive" in detail:
-        return {"status": "skipped", "detail": "no optical drive"}
-    if cd["status"] == "ok":
-        return {"status": "done", "detail": detail}
-    if cd["status"] == "unknown" and detail == "no data":
-        return {"status": "unknown", "detail": "cd-rip timer not running"}
-    if cd["status"] == "unknown":
-        return {"status": "done", "detail": detail}
-    return {"status": "warn", "detail": detail}
-
-
 @app.get("/api/setup")
 def setup_status():
     now = time.time()
     cached = _setup_cache["data"]
     if cached and now - _setup_cache["ts"] < SETUP_CACHE_SECS:
         return jsonify(cached)
-    with ThreadPoolExecutor(max_workers=6) as ex:
+    with ThreadPoolExecutor(max_workers=5) as ex:
         futures = {
             "soulseek": ex.submit(check_soulseek_account),
             "navidrome_admin": ex.submit(check_navidrome_admin),
             "downloads_importer": ex.submit(check_downloads_importer_setup),
             "inbox_watcher": ex.submit(check_inbox_watcher_setup),
             "beets_library": ex.submit(check_beets_library),
-            "cd_rip": ex.submit(check_cd_rip_setup),
         }
         checks = {k: f.result() for k, f in futures.items()}
-    required = ["soulseek", "navidrome_admin", "downloads_importer",
-                "inbox_watcher", "beets_library"]
+    # What is left for the user. The import timers are the installer's job; the
+    # page only mentions them when they have stopped.
+    required = ["soulseek", "navidrome_admin", "beets_library"]
     done = sum(1 for k in required if checks[k]["status"] == "done")
     data = {
         "checks": checks,
         "required_done": done,
         "required_total": len(required),
         "complete": done == len(required),
-        "show_secrets": SHOW_SECRETS,
         "secrets": {
-            "slskd_api_key": SLSKD_API_KEY,
             "slskd_web_user": SLSKD_WEB_USER,
             "slskd_web_pass": SLSKD_WEB_PASS,
-            "slskd_internal_url": SLSKD_URL,
         } if SHOW_SECRETS else None,
         "server_time": int(now),
     }

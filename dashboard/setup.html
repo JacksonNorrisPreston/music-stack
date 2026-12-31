@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Setup &amp; Help — Music Stack</title>
+<title>Setup — Music Stack</title>
 <style>
   :root { color-scheme: dark; }
   * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -46,18 +46,6 @@
     color: #c9d2f0;
     overflow-wrap: anywhere;
   }
-  pre {
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-    font-size: .8rem;
-    background: #12141a;
-    border: 1px solid #2a2e3b;
-    border-radius: 8px;
-    padding: .6rem .7rem;
-    overflow-x: auto;
-    color: #c9d2f0;
-    margin: .5rem 0;
-  }
-
   /* ---- progress ---- */
   .progress-head {
     display: flex; align-items: baseline; justify-content: space-between;
@@ -84,7 +72,7 @@
   .state-txt.done { color: #7fc97f; }
 
   /* ---- checklist ---- */
-  .steps { list-style: none; display: flex; flex-direction: column; gap: .7rem; }
+  .steps { list-style: none; margin-top: 1rem; display: flex; flex-direction: column; gap: .7rem; }
   .step {
     border: 1px solid #2a2e3b; border-radius: 10px; padding: 1rem 1rem .9rem;
     background: #181b23;
@@ -95,8 +83,7 @@
   .step-head .state-txt { margin-left: auto; }
   .step-body { margin-top: .55rem; color: #b9bfd0; font-size: .88rem; line-height: 1.5; }
   .step-body p + p { margin-top: .4rem; }
-  .step-body ul { margin: .35rem 0 .1rem 1.15rem; }
-  .step-body li { margin: .2rem 0; }
+  [hidden] { display: none !important; }
   .actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .7rem; align-items: center; }
 
   button, a.btn {
@@ -110,53 +97,6 @@
   button.copied { border-color: #7fc97f; color: #7fc97f; }
   a.btn.primary { border-color: #3d63c9; background: #24304f; }
   a.btn.primary:hover { border-color: #5b8cff; }
-
-  /* ---- secrets box ---- */
-  .warn-box {
-    border: 1px solid #5a4526; background: rgba(217, 160, 91, .08);
-    border-radius: 8px; padding: .6rem .75rem; font-size: .82rem;
-    color: #d9b78a; line-height: 1.45; margin-bottom: .8rem;
-  }
-  .secret-table { width: 100%; border-collapse: collapse; font-size: .85rem; }
-  .secret-table th {
-    text-align: left; font-weight: 500; color: #8b90a0; padding: .35rem .5rem .35rem 0;
-    white-space: nowrap; vertical-align: top; width: 1%;
-  }
-  .secret-table td { padding: .35rem 0; }
-  .secret-val {
-    font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .8rem;
-    color: #c9d2f0; overflow-wrap: anywhere; margin-right: .6rem;
-  }
-
-  /* ---- help ---- */
-  details {
-    border: 1px solid #2a2e3b; border-radius: 10px; background: #181b23;
-    padding: .75rem 1rem; margin-top: .6rem;
-  }
-  details:first-of-type { margin-top: 0; }
-  details summary {
-    cursor: pointer; font-weight: 600; font-size: .95rem; list-style: none;
-    display: flex; align-items: center; gap: .5rem;
-  }
-  details summary::-webkit-details-marker { display: none; }
-  details summary::before {
-    content: "\25B8"; color: #5b8cff; font-size: .85rem; transition: transform .15s;
-  }
-  details[open] summary::before { transform: rotate(90deg); }
-  .details-body { margin-top: .65rem; color: #b9bfd0; font-size: .88rem; line-height: 1.55; }
-  .details-body p + p, .details-body p + ul, .details-body ul + p, .details-body pre + p,
-  .details-body p + pre, .details-body table + p { margin-top: .5rem; }
-  .details-body ul, .details-body ol { margin: .3rem 0 .3rem 1.2rem; }
-  .details-body li { margin: .22rem 0; }
-  .details-body a { text-decoration: none; }
-  .details-body a:hover { text-decoration: underline; }
-  .path-table { width: 100%; border-collapse: collapse; font-size: .85rem; }
-  .path-table th {
-    text-align: left; color: #8b90a0; font-weight: 500;
-    padding: .35rem .6rem .35rem 0; border-bottom: 1px solid #232733;
-  }
-  .path-table td { padding: .35rem .6rem .35rem 0; border-bottom: 1px solid #232733; vertical-align: top; }
-  .path-table tr:last-child td { border-bottom: none; }
 
   .banner {
     display: none;
@@ -173,468 +113,186 @@
 </head>
 <body>
   <header>
-    <h1>&#9835; Setup &amp; Help</h1>
+    <h1>&#9835; Setup</h1>
     <p class="sub"><a href="/">&larr; Back to the dashboard</a></p>
   </header>
 
-  <div class="banner" id="stale-banner"></div>
+  <div class="banner" id="notice" role="alert"></div>
 
   <section class="panel">
     <div class="progress-head">
-      <h2>First-run setup</h2>
+      <h2 id="title">Finish setting up</h2>
       <span class="progress-count" id="progress-count">checking&hellip;</span>
     </div>
     <div class="progress-bar"><div class="progress-fill" id="progress-fill"></div></div>
-    <p class="hint" style="margin-top:.7rem;margin-bottom:0">
-      These checks run live against the running stack and refresh every few seconds &mdash;
-      work through the steps below in any order until everything is green.
-    </p>
-  </section>
+    <p class="hint" id="hint" style="margin-top:.7rem">Each step turns green by itself once it is done.</p>
 
-  <section class="panel" id="secrets-panel">
-    <h2>Values you will need</h2>
-    <p class="hint">Copy these into the web UIs during setup. They are read from <code>.env</code> on the server.</p>
-    <div class="warn-box">
-      <strong>LAN / tailnet only:</strong> this dashboard has no login, so anyone who can open this
-      page can see these values. To hide them, set <code>SETUP_SHOW_SECRETS=0</code> in
-      <code>.env</code> and restart the dashboard, then read them on the server with
-      <code>grep -E 'SLSKD_API_KEY|SLSKD_WEB_PASS' .env</code>.
-    </div>
-    <table class="secret-table" id="secret-table"></table>
-    <p class="hint" id="secrets-hidden-note" style="display:none;margin-bottom:0">
-      Secrets are hidden (<code>SETUP_SHOW_SECRETS=0</code>). On the server, in the repo directory, run:
-    </p>
-    <pre id="secrets-hidden-cmd" style="display:none">grep -E 'SLSKD_API_KEY|SLSKD_WEB_PASS' .env</pre>
-  </section>
+    <ol class="steps">
 
-  <section class="panel">
-    <h2>Setup checklist</h2>
-    <p class="hint">Each step turns green on its own once the stack sees it is done.</p>
-    <ol class="steps" id="steps">
-
-      <li class="step" id="step-soulseek">
+      <!-- Shown only when the installer did not already connect the account. -->
+      <li class="step" id="step-soulseek" hidden>
         <div class="step-head">
           <span class="dot" id="dot-soulseek"></span>
-          <h3>1. Soulseek account connected</h3>
+          <h3>Connect your Soulseek account</h3>
           <span class="state-txt" id="state-soulseek">&hellip;</span>
         </div>
         <div class="step-body">
-          <p>slskd cannot register an account &mdash; create one once in the official
-             <a href="https://www.slsknet.org/news/node/1" target="_blank" rel="noopener">SoulseekQt client</a>.
-             Then put it in <code>.env</code> in the repo directory on the server and restart slskd:</p>
-          <pre>SOULSEEK_USER=your-name
-SOULSEEK_PASS=your-password</pre>
-          <pre>docker compose up -d slskd</pre>
-          <p>For better connectivity you can also forward TCP <code id="peer-port">50300</code> on your router;
-             the web UIs never need to be public.</p>
+          <p id="soulseek-missing">Run <code>./install.sh</code> again on the server. It asks for your login and
+             checks it. No account yet? Create one in the
+             <a href="https://www.slsknet.org/news/node/1" target="_blank" rel="noopener">SoulseekQt client</a> first.</p>
+          <p id="soulseek-failing" hidden>A login is set, but slskd is not connected. Soulseek may be down, or the
+             login may be wrong: check <code>SOULSEEK_USER</code> and <code>SOULSEEK_PASS</code> in
+             <code>.env</code> on the server (keep the single quotes), then run <code>./install.sh</code> again.</p>
         </div>
       </li>
 
-      <li class="step" id="step-navidrome-admin">
+      <li class="step" id="step-navidrome_admin">
         <div class="step-head">
           <span class="dot" id="dot-navidrome_admin"></span>
-          <h3>2. Create the Navidrome admin user</h3>
+          <h3>Create your Navidrome user</h3>
           <span class="state-txt" id="state-navidrome_admin">&hellip;</span>
         </div>
         <div class="step-body">
-          <p>Open Navidrome and create the admin user on first visit. Use the same username and
-             password in your Subsonic phone app later.</p>
+          <p>Navidrome plays your music. Its first visit asks you to create the admin user; you will use
+             the same login in phone apps.</p>
           <div class="actions">
             <a class="btn primary" data-link="navidrome" href="#">Open Navidrome</a>
           </div>
         </div>
       </li>
 
-      <li class="step" id="step-downloads-importer">
-        <div class="step-head">
-          <span class="dot" id="dot-downloads_importer"></span>
-          <h3>3. Downloads importer running</h3>
-          <span class="state-txt" id="state-downloads_importer">&hellip;</span>
-        </div>
-        <div class="step-body">
-          <p><code>downloads-import.timer</code> polls slskd every minute and hands completed
-             downloads to beets, which tags them from MusicBrainz and files them into the
-             shared library. If it is not running:</p>
-          <pre>systemctl --user enable --now downloads-import.timer
-tail -f <span class="data-root">~/music-stack</span>/data/downloads-import.log</pre>
-          <p>So the timers keep running after you log out of the server, enable lingering once:
-             <code>sudo loginctl enable-linger $USER</code>.</p>
-        </div>
-      </li>
-
-      <li class="step" id="step-inbox-watcher">
-        <div class="step-head">
-          <span class="dot" id="dot-inbox_watcher"></span>
-          <h3>4. Inbox watcher running</h3>
-          <span class="state-txt" id="state-inbox_watcher">&hellip;</span>
-        </div>
-        <div class="step-body">
-          <p>The installer sets up <code>inbox-import.timer</code>, which imports anything dropped
-             into the inbox every 30&nbsp;seconds. If it is not running:</p>
-          <pre>systemctl --user enable --now inbox-import.timer
-tail -f <span class="data-root">~/music-stack</span>/data/inbox-import.log</pre>
-        </div>
-      </li>
-
-      <li class="step" id="step-beets-library">
+      <li class="step" id="step-beets_library">
         <div class="step-head">
           <span class="dot" id="dot-beets_library"></span>
-          <h3>5. First album imported</h3>
+          <h3>Add your first album</h3>
           <span class="state-txt" id="state-beets_library">&hellip;</span>
         </div>
         <div class="step-body">
-          <p>Search for an album in <a data-link="slskd" href="#">slskd</a> and download it — or drop
-             music on the <a href="/">dashboard</a>. When beets finishes its first import the
-             library database appears here and this step turns green.</p>
-          <p>Anything beets cannot match confidently lands in
-             <code><span class="data-root">~/music-stack</span>/needs-attention/</code>
-             (listed on the dashboard).</p>
+          <p>Search for an album in slskd and download it, or drop music you already have on the
+             <a href="/">dashboard</a>. It is tagged and added to your library within a few minutes.</p>
+          <div class="actions">
+            <a class="btn primary" data-link="slskd" href="#">Open slskd</a>
+            <span id="login" hidden>
+              Log in as <code id="login-user"></code> with password
+              <button type="button" id="copy-pass">Copy password</button>
+            </span>
+            <span id="login-hidden" hidden>
+              Log in as <code>slskd</code>. The password is <code>SLSKD_WEB_PASS</code> in <code>.env</code> on the server.
+            </span>
+          </div>
         </div>
       </li>
 
     </ol>
   </section>
 
-  <section class="panel">
-    <h2>Help</h2>
-    <p class="hint">How to use the stack day to day, and where to look when something is off.</p>
-
-    <details open>
-      <summary>Using the stack</summary>
-      <div class="details-body">
-        <ol>
-          <li>Search for an album in the <a data-link="slskd" href="#">slskd</a> web UI and download it.</li>
-          <li>Within ~60&nbsp;s of the transfer completing, <strong>beets</strong> tags the files from
-              MusicBrainz and files them into the shared library.</li>
-          <li><a data-link="navidrome" href="#">Navidrome</a> indexes the library (hourly, or trigger a
-              scan in its UI) &mdash; stream from the web UI or any Subsonic app.</li>
-        </ol>
-        <p>Music that arrives another way (torrents, downloads, rips) goes through the inbox instead;
-           see the next section.</p>
-      </div>
-    </details>
-
-    <details>
-      <summary>Importing music that is not from Soulseek</summary>
-      <div class="details-body">
-        <ul>
-          <li><strong>Drag &amp; drop</strong> files or archives onto the <a href="/">dashboard</a>.</li>
-          <li>Or drop them into <code><span class="data-root">~/music-stack</span>/inbox/</code> on the server.</li>
-          <li>Within ~30&nbsp;s the inbox watcher runs <code>./import-external.sh</code>, which matches
-              the album on MusicBrainz and files it. Folders, archives
-              (<code>.zip/.7z/.rar/.tar.*</code>) and single audio files are accepted.</li>
-          <li>Anything beets cannot match confidently is moved to
-              <code><span class="data-root">~/music-stack</span>/needs-attention/</code>
-              (listed on the dashboard) instead of being lost.</li>
-        </ul>
-        <p>From a shell, anywhere on disk:</p>
-        <pre>./import-external.sh "Some Album"        # auto-match on MusicBrainz
-./import-external.sh -i "Some Album"     # pick the match yourself
-./import-external.sh -a "Some Album"     # keep existing tags, just file it</pre>
-        <p><strong>Files are moved</strong> into the library, so finish seeding a torrent before
-           importing it. Log: <code><span class="data-root">~/music-stack</span>/data/inbox-import.log</code>.</p>
-      </div>
-    </details>
-
-    <details>
-      <summary>Listening on your phone</summary>
-      <div class="details-body">
-        <p>Easiest is <a href="https://tailscale.com" target="_blank" rel="noopener">Tailscale</a> on the
-           server and the phone &mdash; nothing is exposed to the internet and there is no port forwarding.</p>
-        <ul>
-          <li>Dashboard: <code id="phone-dashboard-url">http://&lt;tailnet-name&gt;:8080/</code></li>
-          <li>Point a Subsonic app (Subtracks, Amperfy, Substreamer, &hellip;) at
-              <code id="phone-navidrome-url">http://&lt;tailnet-name&gt;:4533/</code> with your
-              Navidrome username and password.</li>
-        </ul>
-        <p>If you do forward ports on your router, forward only the Soulseek peer port
-           (<code id="peer-port-2">50300</code>) &mdash; keep the web UIs on the LAN or tailnet.</p>
-      </div>
-    </details>
-
-    <details>
-      <summary>Scrobbling to ListenBrainz / Last.fm</summary>
-      <div class="details-body">
-        <p>Navidrome scrobbles natively, server-side, so plays from every Subsonic client count. In
-           Navidrome open your avatar &rarr; <strong>Personal settings</strong>, enable
-           ListenBrainz (paste the token from your
-           <a href="https://listenbrainz.org/profile/" target="_blank" rel="noopener">ListenBrainz profile</a>)
-           or Last.fm. Leave per-app scrobblers off to avoid duplicates.</p>
-      </div>
-    </details>
-
-    <details>
-      <summary>Ripping CDs (optional, needs an optical drive)</summary>
-      <div class="details-body">
-        <p>Insert a disc: within half a minute <code>cd-rip.timer</code> rips it losslessly to FLAC,
-           tags it from the MusicBrainz disc ID and drops it into the inbox, where the normal pipeline
-           files it. A disc already in the library is detected as a duplicate and discarded, a disc
-           is only ripped once, and the tray is ejected when the rip is done. The
-           <a href="/">dashboard</a> shows the drive state; the log is
-           <code><span class="data-root">~/music-stack</span>/data/cd-rip.log</code>.</p>
-        <p>Drive status: <span id="cd-rip-state" class="hint">checking&hellip;</span></p>
-        <p>Pause it with <code>systemctl --user stop cd-rip.timer</code>. Manual rip: <code>./cd-rip.sh</code>.
-           Needs <code>cd-paranoia</code>, <code>flac</code>, <code>eject</code> and
-           <code>python3-discid</code> (installed by <code>install.sh</code> when a drive is present).</p>
-      </div>
-    </details>
-
-    <details>
-      <summary>Where everything lives</summary>
-      <div class="details-body">
-        <p>All state lives under <code class="data-root">~/music-stack</code> (change it with
-           <code>DATA_ROOT</code> in <code>.env</code>):</p>
-        <table class="path-table">
-          <tr><th>Path</th><th>Purpose</th></tr>
-          <tr><td><code>music/</code></td><td>the tagged library Navidrome streams and slskd shares</td></tr>
-          <tr><td><code>inbox/</code></td><td>drop zone for external music (imported within ~30 s)</td></tr>
-          <tr><td><code>needs-attention/</code></td><td>quarantine for items beets could not match</td></tr>
-          <tr><td><code>downloads/</code>, <code>incomplete/</code></td><td>slskd transfers</td></tr>
-          <tr><td><code>data/</code></td><td>beets library DB, import &amp; CD-rip logs</td></tr>
-          <tr><td><code>slskd/</code>, <code>navidrome/</code></td><td>service config, DBs and caches</td></tr>
-        </table>
-      </div>
-    </details>
-
-    <details>
-      <summary>Updating and operating</summary>
-      <div class="details-body">
-        <pre>docker compose ps                        # what is running
-docker compose logs -f                   # follow all logs
-docker compose logs -f dashboard         # one service
-docker compose pull &amp;&amp; docker compose up -d --build   # update images + rebuild dashboard
-docker compose stop                      # stop (data stays)
-systemctl --user list-timers             # inbox + cd-rip timers</pre>
-        <p>After changing anything under <code>dashboard/</code>, rebuild it:
-           <code>docker compose up -d --build dashboard</code>. Re-running <code>./install.sh</code> is
-           safe and does that for you.</p>
-        <p>The dashboard and this page have <strong>no authentication</strong> &mdash; fine on a LAN or
-           tailnet, but put a token/reverse-proxy in front before exposing them anywhere else.</p>
-      </div>
-    </details>
-
-    <details>
-      <summary>Troubleshooting</summary>
-      <div class="details-body">
-        <ul>
-          <li>Lights on the dashboard: <strong>green</strong> fine, <strong>amber</strong> needs a look,
-              <strong>red</strong> down, <strong>grey</strong> not known yet.</li>
-          <li><em>slskd up but not logged in</em>: check <code>SOULSEEK_USER</code> /
-              <code>SOULSEEK_PASS</code> in <code>.env</code>, then <code>docker compose up -d slskd</code>.</li>
-          <li><em>A download never gets imported</em>: check <code>downloads-import.timer</code>
-              (<code>systemctl --user status downloads-import.timer</code>) and
-              <code><span class="data-root">~/music-stack</span>/data/downloads-import.log</code>;
-              retry manually with <code>./import-external.sh "<span class="data-root">~/music-stack</span>/downloads/&lt;album folder&gt;"</code>.</li>
-          <li><em>Inbox watcher not running</em>: <code>systemctl --user status inbox-import.timer</code>
-              and <code>sudo loginctl enable-linger $USER</code> so user timers run at boot.</li>
-          <li><em>Nothing shows up in Navidrome</em>: it rescans hourly; trigger a scan from its UI, and
-              check the album actually landed in <code><span class="data-root">~/music-stack</span>/music/</code>.</li>
-          <li><em>An album didn't import</em>: it is in <code>needs-attention/</code> &mdash; retry with
-              <code>./import-external.sh -i</code> or <code>-a</code>.</li>
-          <li>Still stuck? Re-run <code>./install.sh</code> (idempotent): it restarts the stack, rebuilds
-              the dashboard and health-checks every service.</li>
-        </ul>
-      </div>
-    </details>
-  </section>
-
   <footer>
-    Links and values follow the host you opened this page from (localhost, LAN or tailnet).<br>
-    Full documentation: <code>README.md</code> in the repo.
+    Everything else is in the
+    <a href="https://github.com/JacksonNorrisPreston/music-stack#readme" target="_blank" rel="noopener">README</a>.
   </footer>
 
 <script>
   const $ = (id) => document.getElementById(id);
-  const host = location.hostname || "localhost";
-  const state = {
-    ports: { dashboard: 8080, navidrome: 4533, slskd: 5030, slskd_peer: 50300 },
-    data_root: "~/music-stack",
-    slskd_internal_url: "http://slskd:5030",
-    secrets: null,
-  };
+  const STEPS = ["soulseek", "navidrome_admin", "beets_library"];
+  const STATE_TEXT = { done: "done", todo: "to do", warn: "check", unknown: "unknown" };
+  let webPass = "";
 
-  function svcUrl(svc) {
-    // Internal URLs (compose network) look like http://slskd:5030; the
-    // browser-facing URL uses the host this page was opened from.
-    const port = state.ports[svc] ?? state.ports[svc.replace("-internal", "")];
-    const name = svc.replace("-internal", "");
-    return `http://${host}:${port}/`;
+  function notice(text, isError) {
+    const b = $("notice");
+    b.className = "banner" + (text ? " show" : "") + (isError ? " error" : "");
+    b.textContent = text;
   }
 
-  function applyConfig(cfg) {
-    if (cfg.ports) Object.assign(state.ports, cfg.ports);
-    if (cfg.data_root) state.data_root = cfg.data_root;
-    if (cfg.slskd_internal_url) state.slskd_internal_url = cfg.slskd_internal_url;
-
+  function applyLinks(ports) {
+    // Links use the host this page was opened from (localhost, LAN or tailnet).
     for (const a of document.querySelectorAll("a[data-link]")) {
-      a.href = svcUrl(a.dataset.link);
+      a.href = `http://${location.hostname || "localhost"}:${ports[a.dataset.link]}/`;
       a.target = "_blank";
       a.rel = "noopener";
     }
-    for (const el of document.querySelectorAll(".data-root")) el.textContent = state.data_root;
-    $("peer-port").textContent = state.ports.slskd_peer;
-    $("peer-port-2").textContent = state.ports.slskd_peer;
-    $("phone-dashboard-url").textContent = `http://<tailnet-name>:${state.ports.dashboard}/`;
-    $("phone-navidrome-url").textContent = `http://<tailnet-name>:${state.ports.navidrome}/`;
   }
 
-  // ---- secrets box ----
-  function renderSecrets(secrets, show) {
-    const table = $("secret-table");
-    const hiddenNote = $("secrets-hidden-note");
-    const hiddenCmd = $("secrets-hidden-cmd");
-    tbodyClear(table);
-    if (!show || !secrets) {
-      state.secrets = null;
-      hiddenNote.style.display = "block";
-      hiddenCmd.style.display = "block";
-      return;
-    }
-    state.secrets = secrets;
-    hiddenNote.style.display = "none";
-    hiddenCmd.style.display = "none";
-    const rows = [
-      ["slskd URL (internal)", secrets.slskd_internal_url, "secret:slskd_internal_url"],
-      ["slskd API key", secrets.slskd_api_key, "secret:slskd_api_key"],
-      ["slskd web login", `${secrets.slskd_web_user} / ${secrets.slskd_web_pass || "(not set in .env)"}`,
-        "secret:slskd_web_creds"],
-    ];
-    for (const [label, value, copySpec] of rows) {
-      const tr = document.createElement("tr");
-      const th = document.createElement("th");
-      th.textContent = label;
-      const td = document.createElement("td");
-      const span = document.createElement("span");
-      span.className = "secret-val";
-      span.textContent = value;
-      td.appendChild(span);
-      if (value && !value.includes("(not set")) {
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.dataset.copy = copySpec;
-        btn.textContent = "Copy";
-        td.appendChild(btn);
-      }
-      tr.appendChild(th);
-      tr.appendChild(td);
-      table.appendChild(tr);
-    }
-  }
-  function tbodyClear(el) { while (el.firstChild) el.removeChild(el.firstChild); }
+  function applySetup(data) {
+    const checks = data.checks;
+    // Appears only if there is something to do, then stays to show it went green.
+    if (checks.soulseek.status !== "done") $("step-soulseek").hidden = false;
+    const failing = checks.soulseek.status === "warn";
+    $("soulseek-missing").hidden = failing || checks.soulseek.status === "done";
+    $("soulseek-failing").hidden = !failing;
 
-  function copyValue(spec) {
-    if (spec.startsWith("svc:")) {
-      const svc = spec.slice(4);
-      if (svc === "slskd-internal") return state.slskd_internal_url;
-      return svcUrl(svc);
+    let done = 0, total = 0;
+    for (const id of STEPS) {
+      const step = $("step-" + id), check = checks[id];
+      if (step.hidden) continue;
+      total++;
+      if (check.status === "done") done++;
+      step.classList.toggle("done", check.status === "done");
+      $("dot-" + id).className = "dot " + check.status;
+      $("state-" + id).className = "state-txt " + check.status;
+      $("state-" + id).textContent = (STATE_TEXT[check.status] || check.status) +
+        (check.detail ? " \u2014 " + check.detail : "");
     }
-    if (spec.startsWith("secret:")) {
-      const key = spec.slice(7);
-      const s = state.secrets || {};
-      if (key === "slskd_web_creds") return `${s.slskd_web_user || ""} / ${s.slskd_web_pass || ""}`;
-      return s[key] || "";
-    }
-    if (spec.startsWith("literal:")) return spec.slice(8);
-    return spec;
+    const complete = done === total;
+    $("title").textContent = complete ? "You are all set" : "Finish setting up";
+    $("hint").hidden = complete;
+    $("progress-count").textContent = `${done} of ${total} done`;
+    $("progress-fill").style.width = Math.round((done / total) * 100) + "%";
+    $("progress-fill").classList.toggle("complete", complete);
+
+    webPass = (data.secrets && data.secrets.slskd_web_pass) || "";
+    $("login").hidden = !webPass;
+    $("login-hidden").hidden = !!webPass;
+    if (webPass) $("login-user").textContent = data.secrets.slskd_web_user;
+
+    // The import timers are the installer's job, so they only show up when broken.
+    const broken = ["downloads_importer", "inbox_watcher"].some((id) => checks[id].status === "warn");
+    notice(broken ? "Automatic importing has stopped. Run ./install.sh again on the server to restart it." : "");
   }
 
-  document.addEventListener("click", async (e) => {
-    const btn = e.target.closest("button[data-copy]");
-    if (!btn) return;
-    const value = copyValue(btn.dataset.copy);
-    if (!value) return;
+  $("copy-pass").addEventListener("click", async () => {
+    const btn = $("copy-pass");
     let ok = false;
     try {
-      await navigator.clipboard.writeText(value);
+      await navigator.clipboard.writeText(webPass);
       ok = true;
     } catch (err) {
+      // The clipboard API needs https or localhost; this works over plain http.
       const ta = document.createElement("textarea");
-      ta.value = value;
+      ta.value = webPass;
       ta.style.position = "fixed"; ta.style.opacity = "0";
       document.body.appendChild(ta);
       ta.select();
-      try { ok = document.execCommand("copy"); } catch (e2) {}
+      try { ok = document.execCommand("copy"); } catch (e) {}
       ta.remove();
     }
-    if (ok) {
-      const old = btn.textContent;
-      btn.textContent = "Copied \u2713";
-      btn.classList.add("copied");
-      setTimeout(() => { btn.textContent = old; btn.classList.remove("copied"); }, 1500);
-    }
+    if (!ok) return;
+    btn.textContent = "Copied \u2713";
+    btn.classList.add("copied");
+    setTimeout(() => { btn.textContent = "Copy password"; btn.classList.remove("copied"); }, 1500);
   });
 
-  // ---- live checks ----
-  const STEP_IDS = ["soulseek", "navidrome_admin", "downloads_importer",
-                    "inbox_watcher", "beets_library"];
-  const STATE_TEXT = { done: "done", todo: "to do", warn: "check", unknown: "unknown",
-                       skipped: "skipped", ok: "ok" };
-
-  function applySetup(data) {
-    const checks = data.checks || {};
-    for (const [id, check] of Object.entries(checks)) {
-      const dot = $("dot-" + id);
-      const txt = $("state-" + id);
-      const step = $("step-" + id.replace(/_/g, "-"));
-      const cls = check.status === "ok" ? "done" : check.status;
-      if (dot) dot.className = "dot " + cls;
-      if (txt) {
-        txt.className = "state-txt " + cls;
-        txt.textContent = (STATE_TEXT[check.status] || check.status) +
-                          (check.detail ? " \u2014 " + check.detail : "");
-      }
-      if (step) step.classList.toggle("done", check.status === "done");
-    }
-
-    renderSecrets(data.secrets, data.show_secrets);
-
-    const done = data.required_done, total = data.required_total;
-    const fill = $("progress-fill");
-    fill.style.width = total ? Math.round((done / total) * 100) + "%" : "0%";
-    fill.classList.toggle("complete", !!data.complete);
-    $("progress-count").textContent = data.complete
-      ? "all set \u2713"
-      : `${done} of ${total} done`;
-
-    // Also surface the CD ripper (optional) if the page has a slot for it.
-    if (checks.cd_rip) {
-      const cd = checks.cd_rip;
-      const note = $("cd-rip-state");
-      if (note) {
-        note.textContent = cd.status === "skipped"
-          ? "no optical drive detected \u2014 optional step"
-          : cd.detail || "";
-      }
-    }
+  async function getJson(path) {
+    const r = await fetch(path, { cache: "no-store" });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    return r.json();
   }
 
-  async function refreshSetup() {
+  async function refresh() {
     try {
-      const r = await fetch("/api/setup", { cache: "no-store" });
-      if (!r.ok) throw new Error("HTTP " + r.status);
-      applySetup(await r.json());
+      applySetup(await getJson("/api/setup"));
     } catch (e) {
-      $("progress-count").textContent = "dashboard API unavailable";
+      notice("The dashboard is not answering. Retrying\u2026", true);
     }
   }
 
-  async function init() {
+  (async () => {
+    applyLinks({ navidrome: 4533, slskd: 5030 });
     try {
-      const r = await fetch("/api/config", { cache: "no-store" });
-      if (!r.ok) throw new Error("HTTP " + r.status);
-      applyConfig(await r.json());
-    } catch (e) {
-      // Old dashboard container (index.html is bind-mounted, app.py is baked
-      // into the image): the new routes are missing until it is rebuilt.
-      const b = $("stale-banner");
-      b.className = "banner error show";
-      b.innerHTML = "The dashboard container is out of date and does not serve the setup API yet. " +
-        "On the server run <code>docker compose up -d --build dashboard</code> and reload this page.";
-    }
-    refreshSetup();
-    setInterval(refreshSetup, 5000);
-  }
-  init();
+      applyLinks((await getJson("/api/config")).ports);
+    } catch (e) { /* defaults stay; refresh() reports an unreachable server */ }
+    refresh();
+    setInterval(refresh, 5000);
+  })();
 </script>
 </body>
 </html>
