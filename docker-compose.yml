@@ -103,6 +103,9 @@ services:
       SLSKD_UMASK: "022"
       # Share the organised library (read-only) so the stack is not a leecher.
       SLSKD_SHARED_DIR: "[Music Stack]/music"
+      # Rescan the share daily (minutes). By default slskd scans only once, on a
+      # new install while the library is still empty, and shares nothing.
+      SLSKD_SHARE_CACHE_RETENTION: "1440"
       TZ: ${TZ:-UTC}
       # Writable home (container runs as your UID; APP_DIR holds its data).
       HOME: /app
