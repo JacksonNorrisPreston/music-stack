@@ -21,6 +21,7 @@ Usage: ./install.sh [--yes]
 Settings for a first install, read from the environment:
   DATA_ROOT                      where music and state live (~/music-stack-data)
   SOULSEEK_USER, SOULSEEK_PASS   Soulseek account
+  SHARE_LIBRARY=no               do not share your music with other Soulseek users
   DASHBOARD_PORT, SLSKD_PORT, SLSKD_PEER_PORT, NAVIDROME_PORT, TZ, PUID, PGID
   NO_OPEN=1                      do not open the setup page in a browser
 
@@ -351,6 +352,8 @@ if (( first_run )) && interactive && [[ -z "${DATA_ROOT:-}" ]]; then
 fi
 
 SOULSEEK_USER="${SOULSEEK_USER:-}" SOULSEEK_PASS="${SOULSEEK_PASS:-}"
+login_added=0
+if (( ! first_run )) && ! grep -qE "^SOULSEEK_USER=['\"]?[^'\"]" "$ENV_FILE"; then login_added=1; fi
 if [[ -z "$SOULSEEK_USER" ]] && interactive; then
   read -r -p "Soulseek username (Enter to skip for now): " SOULSEEK_USER
 fi
@@ -358,6 +361,18 @@ if [[ -n "$SOULSEEK_USER" && -z "$SOULSEEK_PASS" ]] && interactive; then read_so
 for v in "$SOULSEEK_USER" "$SOULSEEK_PASS"; do
   env_quote "$v" >/dev/null || die "the Soulseek login has a backtick together with ' or \\, which $ENV_FILE cannot store."
 done
+
+# Soulseek runs on sharing, but the choice is the user's. Asked along with the
+# login; SOULSEEK_SHARE in .env holds the answer.
+NO_SHARE='!/music'
+if [[ -z "${SOULSEEK_SHARE+set}" && -n "$SOULSEEK_USER" ]]; then
+  if [[ "${SHARE_LIBRARY:-}" == [nN0]* ]]; then
+    SOULSEEK_SHARE="$NO_SHARE"
+  elif [[ -z "${SHARE_LIBRARY:-}" ]] && interactive && (( first_run || login_added )) \
+      && ! confirm "Share your music library with other Soulseek users? (read-only; many users refuse uploads to people who share nothing)"; then
+    SOULSEEK_SHARE="$NO_SHARE"
+  fi
+fi
 
 install_cd=0 cd_rip=0
 if [[ -n "$cd_drive" ]] && (( have_systemd )); then
@@ -449,11 +464,13 @@ NAVIDROME_PORT=$NAVIDROME_PORT
 # Set to 0 to hide the slskd web login on the dashboard /setup page.
 #SETUP_SHOW_SECRETS=1
 EOF
-elif [[ -n "$SOULSEEK_USER" ]] && ! grep -qE "^SOULSEEK_USER=['\"]?[^'\"]" "$ENV_FILE"; then
+elif (( login_added )) && [[ -n "$SOULSEEK_USER" ]]; then
   log "adding the Soulseek login to $ENV_FILE"
   set_env SOULSEEK_USER "$SOULSEEK_USER"
   set_env SOULSEEK_PASS "$SOULSEEK_PASS"
 fi
+
+if [[ "${SOULSEEK_SHARE:-}" == "$NO_SHARE" ]]; then set_env SOULSEEK_SHARE "$NO_SHARE"; fi
 
 log "preparing $DATA_ROOT"
 mkdir -p "$DATA_ROOT"/{data,downloads/.staging,incomplete,inbox,music,needs-attention,slskd,navidrome}
@@ -468,7 +485,7 @@ if (( ! first_run )) && [[ -z "${PUID:-}" || -z "${PGID:-}" ]]; then
 fi
 
 # From here on compose must read .env itself: exported copies would win.
-export -n SOULSEEK_USER SOULSEEK_PASS DATA_ROOT PUID PGID TZ
+export -n SOULSEEK_USER SOULSEEK_PASS SOULSEEK_SHARE DATA_ROOT PUID PGID TZ
 
 log "starting the stack (the first run downloads images, which can take a while)"
 docker compose up -d --build || die "docker compose failed — see the output above.
@@ -569,6 +586,13 @@ case "$soulseek" in
   waiting)  warn "Soulseek has not connected yet. It may be slow or down; the setup page shows when it connects." ;;
   skipped)  [[ -n "$SOULSEEK_USER" ]] || warn "no Soulseek account set. Re-run ./install.sh to add one." ;;
 esac
+if [[ -n "$SOULSEEK_USER" ]]; then
+  if [[ "${SOULSEEK_SHARE:-}" == "$NO_SHARE" ]]; then
+    log "Sharing: off. To share your library, remove SOULSEEK_SHARE from $ENV_FILE and re-run ./install.sh"
+  elif [[ -z "${SOULSEEK_SHARE+set}" ]]; then
+    log "Sharing: other Soulseek users can download from $DATA_ROOT/music. To stop, set SOULSEEK_SHARE='$NO_SHARE' in $ENV_FILE and re-run ./install.sh"
+  fi
+fi
 echo
 echo "  Dashboard:  http://localhost:$DASHBOARD_PORT/"
 [[ -z "$lan_ip" ]] || echo "  On the LAN: http://$lan_ip:$DASHBOARD_PORT/"

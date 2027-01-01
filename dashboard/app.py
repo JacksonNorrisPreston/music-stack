@@ -8,12 +8,14 @@ GET /api/config), and sums up listening, library and sharing (GET /api/stats).
 Runs inside the `dashboard` container; /inbox, /needs-attention, /hostdata and
 /navidrome are bind mounts from DATA_ROOT.
 """
+import ipaddress
 import json
 import os
 import re
 import sqlite3
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
@@ -64,6 +66,50 @@ CD_STALE_SECS = 180       # cd-rip.status untouched within this => timer dead
 app = Flask(__name__)
 # Album zips can be large; stream uploads straight to disk.
 app.config["MAX_CONTENT_LENGTH"] = 4 * 1024 ** 3
+
+
+# ---- request checks ----------------------------------------------------
+# The dashboard has no login, so a website open in a visitor's browser must
+# not be able to use it. Two ways in: posting a form to it from another origin,
+# and DNS rebinding, where the site's own name is pointed at this server.
+
+# Extra names this dashboard is reached by, e.g. behind a reverse proxy.
+EXTRA_HOSTS = set(os.environ.get("DASHBOARD_HOSTS", "").lower().replace(",", " ").split())
+# Names nobody can register publicly, or that only Tailscale can point.
+PRIVATE_SUFFIXES = (".local", ".lan", ".home", ".internal", ".home.arpa",
+                    ".localdomain", ".localhost", ".ts.net")
+
+
+def host_name(netloc: str) -> str:
+    try:
+        return (urllib.parse.urlsplit("//" + netloc).hostname or "").rstrip(".")
+    except ValueError:
+        return ""
+
+
+def host_allowed(name: str) -> bool:
+    if name in EXTRA_HOSTS or name.endswith(PRIVATE_SUFFIXES):
+        return True
+    try:
+        ipaddress.ip_address(name)
+        return True
+    except ValueError:
+        return bool(name) and "." not in name  # "localhost", "myserver"
+
+
+@app.before_request
+def check_request():
+    name = host_name(request.host)
+    if not host_allowed(name):
+        return (f"This dashboard does not answer to '{name}'. If that is its address, "
+                f"add DASHBOARD_HOSTS={name} to .env and run ./install.sh.\n",
+                403, {"Content-Type": "text/plain; charset=utf-8"})
+    origin = request.headers.get("Origin")
+    if request.method not in ("GET", "HEAD", "OPTIONS") and origin is not None:
+        netloc = urllib.parse.urlsplit(origin).netloc.lower()
+        if netloc != request.host.lower() and host_name(netloc) not in EXTRA_HOSTS:
+            return jsonify({"error": "request came from another site"}), 403
+    return None
 
 
 def safe_name(name: str) -> str:

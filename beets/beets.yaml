@@ -22,7 +22,10 @@ import:
   copy: no
   move: yes
   resume: no
-  duplicate_action: remove
+  # Never delete what is already in the library. Automatic imports leave a
+  # duplicate alone (it ends up in needs-attention/); ./import-external.sh -i
+  # asks whether to skip, keep both, replace or merge.
+  duplicate_action: ask
 
 paths:
   comp:true disctotal:2..: Compilations/$album%aunique{}/Disc $disc/$track $title
