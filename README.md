@@ -83,7 +83,7 @@ pull limit: run `docker login` and try again.
 
 | Service | URL (default) | What for |
 |---|---|---|
-| Dashboard | `:8080` | links, status lights, drag-and-drop import |
+| Dashboard | `:8080` | listening, library and sharing stats, drag-and-drop import, status lights |
 | slskd | `:5030` | search and download; log in as `slskd` with `SLSKD_WEB_PASS` from `.env` |
 | Navidrome | `:4533` | listen |
 
@@ -92,8 +92,9 @@ from MusicBrainz and moved into your library within a few minutes. Navidrome
 picks it up on its hourly scan, or right away if you start a scan in its UI.
 
 `:8080/setup` lists what is left to do after installing, and has a button to
-copy the slskd password. **The dashboard has no login**, so keep it on your LAN
-or tailnet, or hide the password with `SETUP_SHOW_SECRETS=0` in `.env`.
+copy the slskd password. **The dashboard has no login**, and it shows what was
+played recently, so keep it on your LAN or tailnet. To hide the password, set
+`SETUP_SHOW_SECRETS=0` in `.env`.
 
 ## Importing other music
 
