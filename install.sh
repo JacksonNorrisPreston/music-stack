@@ -14,7 +14,8 @@ usage() {
 Usage: ./install.sh [--yes]
 
   -y, --yes    ask nothing: accept every default, including installing Docker
-               and missing packages with sudo
+               and missing packages with sudo (on Arch this can mean a full
+               system upgrade, if the package lists are out of date)
   -h, --help   show this help
 
 Settings for a first install, read from the environment:
@@ -130,11 +131,17 @@ fi
 
 # --- docker
 
+# Upgrading the kernel on Arch removes the running kernel's modules, and Docker
+# cannot start until the machine boots the new one.
+kernel_replaced() { have pacman && [[ ! -d "/usr/lib/modules/$(uname -r)" ]]; }
+reboot_first() { die "the kernel was upgraded, and Docker needs the new one.
+Reboot, then run ./install.sh again."; }
+
 # A shell opened before the user joined the docker group cannot reach the
 # daemon yet; sg applies the group without logging out.
 use_docker_group() {
   docker info >/dev/null 2>&1 && return 0
-  have sg && id -nG "$(id -un)" | grep -qw docker \
+  have sg && [[ " $(id -nG "$(id -un)") " == *" docker "* ]] \
     && sg docker -c "docker info" >/dev/null 2>&1 || return 1
   docker() { sg docker -c "$(printf '%q ' docker "$@")"; }
 }
@@ -142,7 +149,14 @@ use_docker_group() {
 need_docker=0
 if ! have docker; then
   need_docker=1
+  [[ ! -e /run/ostree-booted ]] || die "Docker is not installed, and this system's packages are part of its image.
+Add Docker to the image, reboot, then run ./install.sh again:
+  sudo rpm-ostree install moby-engine docker-compose"
+elif [[ "$(docker --version 2>/dev/null)" == *podman* ]]; then
+  die "the 'docker' command here is Podman, which this stack does not support.
+Remove it (sudo dnf remove podman-docker), then run ./install.sh again to install Docker."
 else
+  use_docker_group || ! kernel_replaced || reboot_first
   use_docker_group || die "cannot talk to the Docker daemon. Is it running, and may you use it?
   sudo systemctl enable --now docker
   sudo usermod -aG docker $(id -un)
@@ -196,11 +210,24 @@ pm=""
 for candidate in apt-get pacman dnf zypper; do
   if have "$candidate"; then pm="$candidate"; break; fi
 done
+[[ ! -e /run/ostree-booted ]] || pm=""   # image-based: packages need rpm-ostree and a reboot
+
+# Arch mirrors drop old versions, so out-of-date package lists give 404s.
+# Refreshing the lists without upgrading everything is unsupported there.
+upgraded=0
+pacman_install() {
+  as_root pacman -S --needed --noconfirm "$@" && return 0
+  (( ! upgraded )) || return 1
+  confirm "Could not install $*, most likely because the package lists are out of date. Upgrade the whole system and try again? (pacman -Syu)" \
+    || return 1
+  upgraded=1
+  as_root pacman -Syu --needed --noconfirm "$@"
+}
 
 install_pkgs() { # package names for this distribution
   case "$pm" in
     apt-get) as_root apt-get update -qq && as_root apt-get install -y "$@" ;;
-    pacman)  as_root pacman -S --needed --noconfirm "$@" ;;
+    pacman)  pacman_install "$@" ;;
     dnf)     as_root dnf install -y "$@" ;;
     zypper)  as_root zypper --non-interactive install "$@" ;;
     *)       return 1 ;;
@@ -356,16 +383,26 @@ fi
 
 if (( need_docker )); then
   log "installing Docker"
+  # Docker's own script rejects distributions it does not know, such as
+  # Nobara. Fedora's packages work on those.
+  # shellcheck disable=SC1091
+  os_id="$(. /etc/os-release 2>/dev/null && echo "${ID:-}")" || os_id=""
   if [[ "$pm" == pacman ]]; then
-    install_pkgs docker docker-compose || die "could not install Docker"
+    install_pkgs docker docker-compose docker-buildx || die "could not install Docker"
+  elif [[ "$pm" == dnf && ! "$os_id" =~ ^(fedora|fedora-asahi-remix|rhel|centos|rocky|almalinux|ol)$ ]]; then
+    install_pkgs moby-engine docker-compose \
+      || die "could not install Docker: https://docs.docker.com/engine/install/"
   else
     docker_script="$(mktemp)"
     curl -fsSL https://get.docker.com -o "$docker_script" || die "could not download https://get.docker.com"
     as_root sh "$docker_script" || die "Docker's installer failed: https://docs.docker.com/engine/install/"
     rm -f "$docker_script"
   fi
-  if have systemctl; then as_root systemctl enable --now docker; fi
   (( EUID == 0 )) || as_root usermod -aG docker "$(id -un)"
+  if have systemctl && ! as_root systemctl enable --now docker; then
+    ! kernel_replaced || reboot_first
+    die "Docker is installed but does not start — see: journalctl -u docker"
+  fi
   hash -r
   use_docker_group || die "Docker is installed. Log out and back in, then run ./install.sh again."
 fi
@@ -374,13 +411,18 @@ if (( install_cd )); then
   log "installing CD ripping tools"
   case "$pm" in
     apt-get) install_pkgs cdparanoia flac python3-libdiscid cd-discid eject ;;
-    pacman)  install_pkgs cdparanoia flac python-discid eject ;;
+    pacman)  install_pkgs cdparanoia flac python-discid ;;   # eject is in util-linux
     dnf)     install_pkgs cdparanoia flac python3-libdiscid eject \
-               || install_pkgs libcdio-paranoia flac python-discid eject ;;
+               || install_pkgs cdparanoia flac eject ;;         # EPEL has no discid
     zypper)  install_pkgs cdparanoia flac python3-discid eject \
                || install_pkgs cdparanoia flac python-discid eject ;;
   esac || true
-  if have_cd_tools; then cd_rip=1; else warn "CD ripping is off: could not install its tools (README: Ripping CDs)."; fi
+  if have_cd_tools; then
+    cd_rip=1
+  else
+    warn "CD ripping is off: could not install its tools (README: Ripping CDs)."
+    [[ "$pm" != dnf ]] || warn "on RHEL, AlmaLinux and Rocky they are in EPEL: enable it, then run ./install.sh again."
+  fi
 fi
 
 if (( first_run )); then

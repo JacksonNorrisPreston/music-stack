@@ -30,7 +30,15 @@ inbox / dashboard upload ─┤   (inbox-import.timer, ~30s)
   also skip it at install time and add it later.
 
 The installer offers to install anything else that is missing, including
-Docker.
+Docker. Podman's `docker` command is not supported.
+
+Notes for some distributions:
+
+- **Arch, Manjaro:** if the package lists are out of date, installing needs a
+  full upgrade (`pacman -Syu`). The installer asks first; `--yes` accepts it. If
+  that replaces the kernel, reboot and run the installer again.
+- **Silverblue, Bazzite** and other image-based Fedora: add Docker yourself with
+  `sudo rpm-ostree install moby-engine docker-compose`, then reboot.
 
 ## Quick start
 
@@ -109,8 +117,9 @@ MusicBrainz disc ID and imported, and the tray opens when it is done. Each disc
 is ripped once. `./cd-rip.sh` starts a rip by hand.
 
 The installer offers to install the tools: `cd-paranoia`, `flac`, `eject` and
-the discid bindings (`python3-libdiscid` on Debian/Ubuntu, `python-discid` on
-Arch). Without the bindings, discs are ripped but not tagged, and may end up in
+the discid bindings (`python3-libdiscid` on Debian/Ubuntu and Fedora,
+`python-discid` on Arch). On RHEL, AlmaLinux and Rocky, enable EPEL first; it
+has no discid bindings. Without the bindings, discs are ripped but not tagged, and may end up in
 `needs-attention/`.
 
 ## Listening on your phone
