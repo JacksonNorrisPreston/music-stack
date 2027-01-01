@@ -9,12 +9,17 @@ name: music-stack
 #
 # All state lives under DATA_ROOT (set in .env). Containers run as
 # PUID:PGID (default 1000:1000) so files stay owned by your user.
+#
+# label=disable: with SELinux on, as in Fedora's own Docker package, containers
+# could not read DATA_ROOT. Relabelling it instead (:z) would be slow on a big
+# library and could break other programs that use the folder.
 
 services:
   dashboard:
     build: ./dashboard
     container_name: music-dashboard
     restart: unless-stopped
+    security_opt: ["label=disable"]
     environment:
       # Service health probes (GET /api/health). SLSKD_API_KEY lets the
       # dashboard read slskd's Soulseek connection state.
@@ -54,6 +59,7 @@ services:
     build: ./beets
     container_name: beets
     restart: unless-stopped
+    security_opt: ["label=disable"]
     user: "${PUID:-1000}:${PGID:-1000}"
     environment:
       TZ: ${TZ:-UTC}
@@ -78,6 +84,7 @@ services:
     image: slskd/slskd:0.26.2
     container_name: slskd
     restart: unless-stopped
+    security_opt: ["label=disable"]
     user: "${PUID:-1000}:${PGID:-1000}"
     environment:
       # Soulseek network account. Empty is allowed: the stack still starts and
@@ -112,6 +119,7 @@ services:
     image: docker.io/deluan/navidrome:0.66.0
     container_name: navidrome
     restart: unless-stopped
+    security_opt: ["label=disable"]
     user: "${PUID:-1000}:${PGID:-1000}"
     environment:
       ND_MUSICFOLDER: /music
