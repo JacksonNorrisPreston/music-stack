@@ -43,6 +43,8 @@ services:
       # The dashboard has no login; set SETUP_SHOW_SECRETS=0 in .env to hide
       # the slskd web login on the setup page.
       SETUP_SHOW_SECRETS: ${SETUP_SHOW_SECRETS:-1}
+      # Public host names the dashboard answers to, e.g. behind a reverse proxy.
+      DASHBOARD_HOSTS: ${DASHBOARD_HOSTS:-}
     volumes:
       - ./dashboard:/srv/dashboard:ro
       - ${DATA_ROOT:?set DATA_ROOT in .env}/inbox:/inbox
@@ -106,7 +108,8 @@ services:
       SLSKD_INCOMPLETE_DIR: /incomplete
       SLSKD_UMASK: "022"
       # Share the organised library (read-only) so the stack is not a leecher.
-      SLSKD_SHARED_DIR: "[Music Stack]/music"
+      # SOULSEEK_SHARE='!/music' shares nothing; slskd rejects an empty value.
+      SLSKD_SHARED_DIR: "${SOULSEEK_SHARE-[Music Stack]/music}"
       # Rescan the share daily (minutes). By default slskd scans only once, on a
       # new install while the library is still empty, and shares nothing.
       SLSKD_SHARE_CACHE_RETENTION: "1440"
