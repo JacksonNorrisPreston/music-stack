@@ -27,6 +27,8 @@ services:
       SLSKD_API_KEY: ${SLSKD_API_KEY:?set SLSKD_API_KEY in .env}
       NAVIDROME_URL: http://navidrome:4533
       HOSTDATA_DIR: /hostdata
+      # Days in the listening chart follow this time zone.
+      TZ: ${TZ:-UTC}
       # Host-exposed ports: the dashboard builds its links from these so
       # overriding a port in .env keeps every link and the setup page right.
       DASHBOARD_PORT: ${DASHBOARD_PORT:-8080}
@@ -47,6 +49,8 @@ services:
       - ${DATA_ROOT:?set DATA_ROOT in .env}/needs-attention:/needs-attention
       # Read-only: used only to stat .inbox-import.lock (timer heartbeat).
       - ${DATA_ROOT:?set DATA_ROOT in .env}/data:/hostdata:ro
+      # Read-only: play history and library totals for the dashboard.
+      - ${DATA_ROOT:?set DATA_ROOT in .env}/navidrome:/navidrome:ro
     ports:
       - "${DASHBOARD_PORT:-8080}:8080"
 
@@ -103,6 +107,9 @@ services:
       SLSKD_UMASK: "022"
       # Share the organised library (read-only) so the stack is not a leecher.
       SLSKD_SHARED_DIR: "[Music Stack]/music"
+      # Rescan the share daily (minutes). By default slskd scans only once, on a
+      # new install while the library is still empty, and shares nothing.
+      SLSKD_SHARE_CACHE_RETENTION: "1440"
       TZ: ${TZ:-UTC}
       # Writable home (container runs as your UID; APP_DIR holds its data).
       HOME: /app

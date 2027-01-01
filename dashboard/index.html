@@ -5,233 +5,244 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Music Stack</title>
 <style>
-  :root { color-scheme: dark; }
+  :root {
+    color-scheme: dark;
+    --bg: #12141a; --panel: #1a1d26; --line: #2a2e3b; --hair: #232733;
+    --text: #e6e8ee; --muted: #9aa0b1; --accent: #5b8cff;
+    --ok: #7fc97f; --warn: #d9a05b; --down: #e07a7a;
+    --gap: 1rem;
+  }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body {
     font-family: system-ui, -apple-system, sans-serif;
-    background: #12141a;
-    color: #e6e8ee;
-    min-height: 100vh;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 2rem;
-    padding: 2rem 1rem;
+    background: var(--bg); color: var(--text);
+    min-height: 100vh; line-height: 1.4;
   }
-  h1 { font-size: 1.6rem; font-weight: 600; letter-spacing: .02em; }
-  p.sub { color: #8b90a0; margin-top: .4rem; font-size: .95rem; }
-  .grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-    gap: 1rem;
-    width: 100%;
-    max-width: 820px;
-  }
-  a.card {
-    display: block;
-    text-decoration: none;
-    color: inherit;
-    background: #1c1f28;
-    border: 1px solid #2a2e3b;
-    border-radius: 12px;
-    padding: 1.4rem 1.2rem;
-    transition: border-color .15s, transform .15s;
-  }
-  a.card:hover { border-color: #5b8cff; transform: translateY(-2px); }
-  .card h2 { font-size: 1.15rem; margin-bottom: .35rem; }
-  .card p { color: #8b90a0; font-size: .88rem; line-height: 1.4; }
-  .card .port { color: #5b8cff; font-size: .8rem; font-family: monospace; }
+  a { color: inherit; text-decoration: none; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  ul { list-style: none; }
 
-  /* ---- status lights ---- */
-  .dot {
-    display: inline-block; width: 10px; height: 10px; border-radius: 50%;
-    background: #565b6b; margin-left: .45rem; vertical-align: middle;
+  .page {
+    max-width: 120rem; margin: 0 auto; padding: 1.25rem clamp(1rem, 2vw, 2rem);
+    display: grid; gap: var(--gap);
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "top" "banner" "stats" "side" "main";
   }
-  .dot.ok   { background: #7fc97f; box-shadow: 0 0 6px rgba(127, 201, 127, .7); }
-  .dot.warn { background: #d9a05b; box-shadow: 0 0 6px rgba(217, 160, 91, .7); }
-  .dot.down { background: #e07a7a; box-shadow: 0 0 6px rgba(224, 122, 122, .7); }
-  .conn-list { list-style: none; }
-  .conn-list li {
-    display: flex; align-items: center; gap: .6rem;
-    font-size: .9rem; padding: .45rem 0; border-bottom: 1px solid #232733;
-  }
-  .conn-list li:last-child { border-bottom: none; }
-  .conn-list .dot { margin-left: 0; flex: none; }
-  .conn-list .detail { color: #8b90a0; font-size: .8rem; margin-left: auto; font-family: monospace; }
 
-  /* ---- import drop zone ---- */
-  .panel {
-    width: 100%;
-    max-width: 820px;
-    background: #1c1f28;
-    border: 1px solid #2a2e3b;
-    border-radius: 12px;
-    padding: 1.4rem 1.2rem;
+  /* ---- top bar ---- */
+  .top { grid-area: top; display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1.25rem; }
+  h1 { font-size: 1.35rem; font-weight: 600; margin-right: auto; }
+  .apps { display: flex; flex-wrap: wrap; gap: .6rem; }
+  .app {
+    display: flex; align-items: center; gap: .55rem;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
+    padding: .55rem .9rem; font-weight: 600; font-size: .95rem;
+    transition: border-color .15s;
   }
-  .panel h2 { font-size: 1.15rem; margin-bottom: .35rem; }
-  .panel p.hint { color: #8b90a0; font-size: .88rem; line-height: 1.4; margin-bottom: 1rem; }
-  #dropzone {
-    border: 2px dashed #3a4051;
-    border-radius: 10px;
-    padding: 2rem 1rem;
-    text-align: center;
-    color: #8b90a0;
-    cursor: pointer;
-    transition: border-color .15s, background .15s, color .15s;
-    font-size: .95rem;
-  }
-  #dropzone.dragover {
-    border-color: #5b8cff;
-    background: rgba(91, 140, 255, .08);
-    color: #e6e8ee;
-  }
-  #dropzone .big { font-size: 1.6rem; display: block; margin-bottom: .4rem; }
-  #progress { margin-top: .8rem; display: none; }
-  #progress .bar {
-    height: 6px; border-radius: 3px; background: #2a2e3b; overflow: hidden;
-  }
-  #progress .fill {
-    height: 100%; width: 0%; background: #5b8cff; transition: width .2s;
-  }
-  #progress .label { color: #8b90a0; font-size: .8rem; margin-top: .3rem; }
-  #msg { margin-top: .6rem; font-size: .85rem; color: #7fc97f; min-height: 1.2em; }
-  #msg.error { color: #e07a7a; }
-
-  .status-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-top: 1.2rem; }
-  @media (max-width: 640px) { .status-cols { grid-template-columns: 1fr; } }
-  .status-cols h3 {
-    font-size: .8rem; text-transform: uppercase; letter-spacing: .06em;
-    color: #8b90a0; margin-bottom: .5rem;
-  }
-  .status-cols ul { list-style: none; }
-  .status-cols li {
-    display: flex; justify-content: space-between; gap: .6rem;
-    font-size: .85rem; padding: .3rem 0; border-bottom: 1px solid #232733;
-  }
-  .status-cols li .meta { color: #565b6b; font-family: monospace; font-size: .78rem; white-space: nowrap; }
-  .status-cols .empty { color: #565b6b; font-size: .85rem; font-style: italic; }
-  .status-cols h3.warn { color: #d9a05b; }
+  .app:hover { border-color: var(--accent); }
+  .app small { font-weight: 400; color: var(--muted); font-size: .85rem; }
 
   .banner {
-    display: none;
-    width: 100%;
-    max-width: 820px;
-    border: 1px solid #3d63c9;
-    background: rgba(91, 140, 255, .1);
-    border-radius: 10px;
-    padding: .8rem 1rem;
-    color: #cdd8ff;
-    font-size: .88rem;
-    line-height: 1.4;
-    text-decoration: none;
+    grid-area: banner; display: none;
+    border: 1px solid #3d63c9; background: rgba(91, 140, 255, .1); color: #cdd8ff;
+    border-radius: 10px; padding: .75rem 1rem; font-size: .9rem;
   }
   .banner.show { display: block; }
-  a.banner:hover { border-color: #5b8cff; }
+  a.banner:hover { border-color: var(--accent); }
   .banner.error { border-color: #6a3232; background: rgba(224, 122, 122, .1); color: #f0b4b4; }
 
-  footer { color: #565b6b; font-size: .8rem; }
-  footer a { color: #5b8cff; text-decoration: none; }
-  footer a:hover { text-decoration: underline; }
+  /* ---- stat tiles ---- */
+  .stats {
+    grid-area: stats; display: grid; gap: var(--gap);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 1.1rem 1.2rem; min-width: 0; }
+  .stat .label { color: var(--muted); font-size: .88rem; }
+  .stat .value { font-size: clamp(1.5rem, 1.9vw, 2.2rem); font-weight: 600; line-height: 1.25; margin: .15rem 0; }
+  .stat .value small { font-size: .55em; font-weight: 500; color: var(--muted); margin-left: .25em; }
+  .stat .sub { color: var(--muted); font-size: .85rem; }
+  .stat:first-child { grid-column: 1 / -1; }
+
+  /* ---- main and side columns ---- */
+  .main, .side { display: grid; gap: var(--gap); align-content: start; min-width: 0; }
+  .main { grid-area: main; }
+  .side { grid-area: side; }
+  .lists { display: grid; gap: var(--gap); }
+  h2 { font-size: 1rem; font-weight: 600; margin-bottom: .7rem; }
+  h2 small { font-weight: 400; color: var(--muted); font-size: .85rem; margin-left: .4rem; }
+  .empty { color: var(--muted); font-size: .88rem; }
+
+  /* ---- listening chart ---- */
+  .chart { position: relative; padding-left: 3.2rem; }
+  .plot { position: relative; height: 200px; border-bottom: 1px solid #3a4051; display: flex; }
+  .grid-line { position: absolute; left: 0; right: 0; border-top: 1px solid var(--hair); }
+  .grid-line span { position: absolute; right: 100%; transform: translateY(-50%); padding-right: .6rem; color: var(--muted); font-size: .78rem; white-space: nowrap; }
+  .day { position: relative; flex: 1 1 0; display: flex; align-items: flex-end; justify-content: center; outline-offset: -2px; }
+  .day i { display: block; width: calc(100% - 4px); max-width: 24px; background: var(--accent); border-radius: 4px 4px 0 0; }
+  .day:hover i, .day:focus-visible i { background: #8badff; }
+  .ticks { display: flex; color: var(--muted); font-size: .78rem; padding-top: .4rem; height: 1.6rem; }
+  .ticks span { flex: 1 1 0; min-width: 0; display: flex; justify-content: center; white-space: nowrap; }
+  .tip {
+    position: absolute; z-index: 2; pointer-events: none; display: none;
+    background: #262a36; border: 1px solid #3a4051; border-radius: 8px;
+    padding: .45rem .65rem; font-size: .82rem; color: var(--muted); white-space: nowrap;
+  }
+  .tip b { display: block; color: var(--text); font-size: .95rem; }
+  details { margin-top: .5rem; font-size: .84rem; color: var(--muted); }
+  summary { cursor: pointer; width: max-content; }
+  .scroll { max-height: 220px; overflow: auto; margin-top: .5rem; }
+  table { border-collapse: collapse; width: 100%; max-width: 420px; }
+  th, td { text-align: left; padding: .25rem .8rem .25rem 0; border-bottom: 1px solid var(--hair); font-weight: 400; font-variant-numeric: tabular-nums; }
+
+  /* ---- rows in lists ---- */
+  .rows li { display: flex; align-items: baseline; gap: .8rem; padding: .42rem 0; border-bottom: 1px solid var(--hair); font-size: .9rem; }
+  .rows li:last-child { border-bottom: 0; }
+  .rows .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rows .name small { display: block; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: .8rem; }
+  .rows .meta { color: var(--muted); font-size: .82rem; white-space: nowrap; }
+  .rows .artist { flex-wrap: wrap; row-gap: .35rem; padding-bottom: .6rem; }
+  .meter { flex: 0 0 100%; height: 4px; border-radius: 2px; background: #252b3d; }
+  .meter i { display: block; height: 100%; border-radius: 2px; background: var(--accent); }
+
+  /* ---- status lights ---- */
+  .dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: #565b6b; }
+  .dot.ok { background: var(--ok); }
+  .dot.warn { background: var(--warn); }
+  .dot.down { background: var(--down); }
+  .conn li { align-items: center; }
+
+  /* ---- import ---- */
+  #dropzone {
+    border: 2px dashed #3a4051; border-radius: 10px; padding: 1.5rem 1rem;
+    text-align: center; cursor: pointer; font-size: .95rem;
+    transition: border-color .15s, background .15s;
+  }
+  #dropzone small { display: block; color: var(--muted); font-size: .84rem; margin-top: .25rem; }
+  #dropzone:hover, #dropzone.dragover { border-color: var(--accent); }
+  #dropzone.dragover { background: rgba(91, 140, 255, .08); }
+  #progress { margin-top: .8rem; display: none; }
+  #progress .bar { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
+  #progress .fill { height: 100%; width: 0%; background: var(--accent); transition: width .2s; }
+  #progress .label { color: var(--muted); font-size: .8rem; margin-top: .3rem; }
+  #msg { font-size: .85rem; color: var(--ok); overflow-wrap: anywhere; }
+  #msg:not(:empty) { margin-top: .6rem; }
+  #msg.error { color: var(--down); }
+  h3 { font-size: .88rem; font-weight: 500; color: var(--muted); margin: 1rem 0 .2rem; }
+  h3.warn { color: var(--warn); }
+  #inbox-list, #needs-list { max-height: 11rem; overflow: auto; }
+
+  .links { display: flex; flex-wrap: wrap; gap: .4rem 1.2rem; font-size: .88rem; color: var(--accent); }
+  .links a:hover { text-decoration: underline; }
+
+  @media (max-width: 480px) { .app small { display: none; } }
+  @media (min-width: 2000px) { html { font-size: .83vw; } } /* scale up on 1440p and 4K */
+  @media (min-width: 700px) {
+    .stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .lists { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .lists > :first-child { grid-column: 1 / -1; }
+  }
+  @media (min-width: 1100px) {
+    .page {
+      grid-template-columns: minmax(0, 1fr) clamp(20rem, 25vw, 29rem);
+      grid-template-areas: "top top" "banner banner" "stats stats" "main side";
+    }
+    .stats { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+    .stat:first-child { grid-column: auto; }
+    .lists { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .lists > :first-child { grid-column: auto; }
+    /* The chart takes the height the rest of the page leaves over. */
+    .plot { height: clamp(180px, calc(100vh - 46.6rem), 45rem); }
+  }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
 </head>
 <body>
-  <header style="text-align:center">
+<div class="page">
+  <header class="top">
     <h1>&#9835; Music Stack</h1>
-    <p class="sub">Soulseek &rarr; slskd &rarr; beets &rarr; library &rarr; streaming</p>
+    <nav class="apps" aria-label="Apps">
+      <a class="app" id="navidrome" href="#"><span class="dot" id="navidrome-dot"></span>Navidrome <small>listen</small></a>
+      <a class="app" id="slskd" href="#"><span class="dot" id="slskd-dot"></span>slskd <small>find music</small></a>
+    </nav>
   </header>
 
   <a class="banner" id="setup-banner" href="/setup"></a>
 
-  <section class="panel">
-    <h2>Import music</h2>
-    <p class="hint">
-      Drop music here &mdash; folders, archives or files. Tagged and filed
-      automatically; unmatched items land in &ldquo;Needs attention&rdquo;.
-    </p>
-    <div id="dropzone" tabindex="0" role="button" aria-label="Upload music">
-      <span class="big">&#8681;</span>
-      Drag &amp; drop music here &mdash; or click to browse
-    </div>
-    <input type="file" id="fileinput" multiple hidden>
-    <div id="progress">
-      <div class="bar"><div class="fill" id="fill"></div></div>
-      <div class="label" id="plabel"></div>
-    </div>
-    <div id="msg"></div>
-
-    <div class="status-cols">
-      <div>
-        <h3>In inbox</h3>
-        <ul id="inbox-list"></ul>
-      </div>
-      <div>
-        <h3 class="warn">Needs attention</h3>
-        <ul id="needs-list"></ul>
-      </div>
-    </div>
+  <section class="stats" aria-label="Statistics">
+    <div class="panel stat" title="Counts each play as the whole track, across all Navidrome users">
+      <div class="label">Time listened</div><div class="value" id="s-time">&ndash;</div><div class="sub" id="s-time-sub"></div></div>
+    <div class="panel stat">
+      <div class="label">Downloaded by others</div><div class="value" id="s-up">&ndash;</div><div class="sub" id="s-up-sub"></div></div>
+    <div class="panel stat">
+      <div class="label">Shared on Soulseek</div><div class="value" id="s-share">&ndash;</div><div class="sub" id="s-share-sub"></div></div>
+    <div class="panel stat">
+      <div class="label">Downloaded by you</div><div class="value" id="s-down">&ndash;</div><div class="sub" id="s-down-sub"></div></div>
+    <div class="panel stat">
+      <div class="label">Library</div><div class="value" id="s-lib">&ndash;</div><div class="sub" id="s-lib-sub"></div></div>
   </section>
 
-  <section class="panel">
-    <h2>Connections</h2>
-    <p class="hint">Live status. Gray = not checked yet.</p>
-    <ul class="conn-list">
-      <li><span class="dot" id="conn-slskd"></span>Soulseek<span class="detail" id="conn-slskd-detail"></span></li>
-      <li><span class="dot" id="conn-dlimport"></span>Downloads importer<span class="detail" id="conn-dlimport-detail"></span></li>
-      <li><span class="dot" id="conn-watcher"></span>Inbox watcher<span class="detail" id="conn-watcher-detail"></span></li>
-      <li><span class="dot" id="conn-cd"></span>CD drive<span class="detail" id="conn-cd-detail"></span></li>
-    </ul>
-  </section>
+  <main class="main">
+    <section class="panel">
+      <h2>Listening <small>minutes per day, last 30 days</small></h2>
+      <div id="chart"></div>
+    </section>
+    <div class="lists">
+      <section class="panel"><h2>Top artists <small>by plays</small></h2><ul class="rows" id="artists"></ul></section>
+      <section class="panel"><h2>Recently played</h2><ul class="rows" id="played"></ul></section>
+      <section class="panel"><h2>Recently added</h2><ul class="rows" id="added"></ul></section>
+    </div>
+  </main>
 
-  <nav class="grid">
-    <a class="card" id="navidrome" href="#">
-      <h2>Navidrome<span class="dot" id="navidrome-dot"></span></h2>
-      <p>Stream and browse your library. First visit: create the admin user.</p>
-      <span class="port" id="navidrome-port"></span>
-    </a>
-    <a class="card" id="slskd" href="#">
-      <h2>slskd<span class="dot" id="slskd-dot"></span></h2>
-      <p>Search and download music. Finished downloads import automatically.</p>
-      <span class="port" id="slskd-port"></span>
-    </a>
-    <a class="card" href="https://listenbrainz.org/profile/" target="_blank" rel="noopener">
-      <h2>ListenBrainz</h2>
-      <p>Scrobbler profile and Navidrome token.</p>
-      <span class="port">listenbrainz.org</span>
-    </a>
-    <a class="card" href="https://login.tailscale.com/" target="_blank" rel="noopener">
-      <h2>Tailscale</h2>
-      <p>Devices and ACLs for remote access.</p>
-      <span class="port">tailscale.com</span>
-    </a>
-    <a class="card" href="/setup">
-      <h2>Setup</h2>
-      <p>First-run checklist and the slskd login.</p>
-      <span class="port">/setup</span>
-    </a>
-  </nav>
-
-  <footer>
-    Links follow this page&rsquo;s host.<br>
-    New here? <a href="/setup">Setup</a>
-  </footer>
+  <aside class="side">
+    <section class="panel">
+      <h2>Import music</h2>
+      <div id="dropzone" tabindex="0" role="button">
+        Drop music here, or click to browse
+        <small>Archives or audio files. Tagged and filed automatically.</small>
+      </div>
+      <input type="file" id="fileinput" multiple hidden>
+      <div id="progress">
+        <div class="bar"><div class="fill" id="fill"></div></div>
+        <div class="label" id="plabel"></div>
+      </div>
+      <div id="msg" role="status"></div>
+      <h3>In inbox</h3>
+      <ul class="rows" id="inbox-list"></ul>
+      <h3 id="needs-title">Needs attention</h3>
+      <ul class="rows" id="needs-list"></ul>
+    </section>
+    <section class="panel">
+      <h2>Status</h2>
+      <ul class="rows conn">
+        <li><span class="dot" id="conn-slskd"></span><span class="name">Soulseek</span><span class="meta" id="conn-slskd-detail"></span></li>
+        <li><span class="dot" id="conn-dlimport"></span><span class="name">Downloads importer</span><span class="meta" id="conn-dlimport-detail"></span></li>
+        <li><span class="dot" id="conn-watcher"></span><span class="name">Inbox watcher</span><span class="meta" id="conn-watcher-detail"></span></li>
+        <li><span class="dot" id="conn-cd"></span><span class="name">CD drive</span><span class="meta" id="conn-cd-detail"></span></li>
+      </ul>
+    </section>
+    <nav class="links" aria-label="More">
+      <a href="/setup">Setup and slskd login</a>
+      <a href="https://listenbrainz.org/profile/" target="_blank" rel="noopener">ListenBrainz</a>
+      <a href="https://login.tailscale.com/" target="_blank" rel="noopener">Tailscale</a>
+    </nav>
+  </aside>
+</div>
 
 <script>
+  const $ = (id) => document.getElementById(id);
   // Defaults match docker-compose.yml / .env; GET /api/config overrides them
   // with the ports from .env so a port override keeps these links correct.
   const ports = { navidrome: 4533, slskd: 5030 };
   const host = location.hostname || "localhost";
   function applyPorts(p) {
     Object.assign(ports, p || {});
-    for (const [id, port] of Object.entries(ports)) {
-      const a = document.getElementById(id);
-      if (!a) continue; // skips dashboard / slskd_peer (no card)
-      a.href = `http://${host}:${port}/`;
-      document.getElementById(id + "-port").textContent = `port ${port}`;
-    }
+    for (const id of ["navidrome", "slskd"]) $(id).href = `http://${host}:${ports[id]}/`;
   }
   applyPorts();
 
   // ---- first-run setup banner ----
+  const STALE_HINT = "The dashboard container is out of date. On the server, run: " +
+    "docker compose up -d --build dashboard";
   let dashboardStale = false;
   function showStale(hint) {
     dashboardStale = true;
@@ -247,6 +258,7 @@
       const r = await fetch("/api/setup", { cache: "no-store" });
       if (!r.ok) throw new Error("HTTP " + r.status);
       const s = await r.json();
+      if (dashboardStale) return;
       const b = document.getElementById("setup-banner");
       if (s.complete) { b.classList.remove("show"); return; }
       const left = s.required_total - s.required_done;
@@ -265,13 +277,11 @@
     } catch (e) {
       // More likely than a transient error: the bind-mounted page is newer
       // than the dashboard container image. app.py is baked into the image.
-      showStale("Dashboard container is out of date \u2014 on the server run: " +
-        "docker compose up -d --build dashboard");
+      showStale(STALE_HINT);
     }
   })();
 
   // ---- helpers ----
-  const $ = (id) => document.getElementById(id);
   function fmtSize(n) {
     if (n < 1024) return n + " B";
     const units = ["KB", "MB", "GB", "TB"];
@@ -287,29 +297,16 @@
     return Math.floor(s / 86400) + "d ago";
   }
   function renderList(ul, items, now) {
-    ul.innerHTML = "";
-    if (!items.length) {
+    ul.replaceChildren(...(items.length ? items.map((it) => {
       const li = document.createElement("li");
-      li.className = "empty";
-      li.textContent = "nothing";
-      li.style.border = "none";
-      ul.appendChild(li);
-      return;
-    }
-    for (const it of items) {
-      const li = document.createElement("li");
-      const name = document.createElement("span");
-      name.textContent = (it.dir ? "\u{1F4C1} " : "\u{1F3B5} ") + it.name;
-      name.style.overflow = "hidden";
-      name.style.textOverflow = "ellipsis";
-      name.style.whiteSpace = "nowrap";
-      const meta = document.createElement("span");
+      const name = document.createElement("span"), meta = document.createElement("span");
+      name.className = "name";
+      name.textContent = name.title = it.name;
       meta.className = "meta";
-      meta.textContent = fmtSize(it.size) + " · " + fmtAgo(it.mtime, now);
-      li.appendChild(name);
-      li.appendChild(meta);
-      ul.appendChild(li);
-    }
+      meta.textContent = fmtSize(it.size) + " \u00b7 " + fmtAgo(it.mtime, now);
+      li.append(name, meta);
+      return li;
+    }) : [Object.assign(document.createElement("li"), { className: "empty", textContent: "Nothing" })]));
   }
 
   // ---- status polling ----
@@ -320,39 +317,178 @@
       const data = await r.json();
       renderList($("inbox-list"), data.inbox, data.server_time);
       renderList($("needs-list"), data.needs_attention, data.server_time);
+      $("needs-title").className = data.needs_attention.length ? "warn" : "";
     } catch (e) { /* server briefly down; retry next tick */ }
   }
   refreshStatus();
   setInterval(refreshStatus, 10000);
 
-  // ---- service health lights ----
-  function setDot(id, state) {
-    const el = $(id);
-    if (el) el.className = "dot" + (state ? " " + state : "");
+  // ---- statistics ----
+  const num = (n) => n.toLocaleString();
+  const plural = (n, one, many) => `${num(n)} ${n === 1 ? one : many || one + "s"}`;
+  function fmtTime(s) {
+    const m = Math.round(s / 60);
+    if (m < 60) return m + " min";
+    if (m < 6000) return Math.floor(m / 60) + " h " + (m % 60) + " min";
+    return num(Math.round(m / 60)) + " h";
   }
+  function el(tag, cls, text) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined) e.textContent = text;
+    return e;
+  }
+  function tile(id, value, unit, sub) {
+    $(id).replaceChildren(value, ...(unit ? [el("small", "", unit)] : []));
+    $(id + "-sub").textContent = sub;
+  }
+  function fillRows(id, items, emptyText, row) {
+    $(id).replaceChildren(...(items.length ? items.map(row) : [el("li", "empty", emptyText)]));
+  }
+  function trackRow(now) {
+    return (t) => {
+      const li = el("li"), name = el("span", "name", t.title || "Untitled");
+      name.title = `${t.title} \u2013 ${t.artist}`;
+      name.append(el("small", "", t.artist || "Unknown artist"));
+      li.append(name, el("span", "meta", fmtAgo(t.time, now)));
+      return li;
+    };
+  }
+
+  // Round the top of the axis up to a value that divides into even steps.
+  function axisStep(maxMinutes) {
+    return [5, 10, 15, 30, 60, 120, 240, 360].find((s) => s * 4 >= maxMinutes) || 480;
+  }
+  let chartKey = "";
+  function drawChart(days) {
+    const key = JSON.stringify(days);
+    if (key === chartKey) return; // keep hover and the open table between polls
+    chartKey = key;
+    const box = $("chart");
+    const maxMin = Math.max(...days.map((d) => d.seconds / 60));
+    if (!maxMin) {
+      box.replaceChildren(el("p", "empty", "Nothing played in the last 30 days. Plays in Navidrome or any connected app show up here."));
+      return;
+    }
+    const step = axisStep(maxMin), top = step * Math.ceil(maxMin / step);
+    const date = (d) => new Date(d.date + "T00:00");
+    const short = (d) => date(d).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+    const chart = el("div", "chart"), plot = el("div", "plot"), ticks = el("div", "ticks"), tip = el("div", "tip");
+    for (let v = step; v <= top; v += step) {
+      const g = el("div", "grid-line");
+      g.style.bottom = (v / top) * 100 + "%";
+      g.append(el("span", "", v + " min"));
+      plot.append(g);
+    }
+    days.forEach((d, i) => {
+      const col = el("div", "day"), bar = el("i"), text = fmtTime(d.seconds);
+      bar.style.height = (d.seconds / 60 / top) * 100 + "%";
+      const long = date(d).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" });
+      if (d.plays) {
+        col.tabIndex = 0;
+        col.setAttribute("role", "img");
+        col.setAttribute("aria-label", `${long}: ${text}, ${plural(d.plays, "play")}`);
+      }
+      const show = () => {
+        tip.replaceChildren(el("b", "", d.plays ? text : "Nothing played"), d.plays ? `${plural(d.plays, "play")} \u00b7 ${long}` : long);
+        tip.style.display = "block";
+        const x = col.offsetLeft + col.offsetWidth / 2 - tip.offsetWidth / 2;
+        tip.style.left = Math.max(0, Math.min(x, plot.offsetWidth - tip.offsetWidth)) + "px";
+        tip.style.bottom = Math.min((d.seconds / 60 / top) * plot.offsetHeight + 8, plot.offsetHeight - tip.offsetHeight) + "px";
+      };
+      const hide = () => { tip.style.display = "none"; };
+      col.addEventListener("pointerenter", show);
+      col.addEventListener("pointerleave", hide);
+      col.addEventListener("focus", show);
+      col.addEventListener("blur", hide);
+      col.append(bar);
+      plot.append(col);
+      ticks.append(el("span", "", (days.length - 1 - i) % 7 === 0 ? short(d) : ""));
+    });
+    plot.append(tip);
+    chart.append(plot, ticks);
+
+    const det = el("details"), scroll = el("div", "scroll"), table = el("table"), hr = el("tr");
+    for (const h of ["Day", "Time", "Plays"]) hr.append(el("th", "", h));
+    table.append(hr);
+    for (const d of days.filter((d) => d.plays).reverse()) {
+      const tr = el("tr");
+      tr.append(el("td", "", short(d)), el("td", "", fmtTime(d.seconds)), el("td", "", d.plays));
+      table.append(tr);
+    }
+    scroll.append(table);
+    det.append(el("summary", "", "Show as table"), scroll);
+    box.replaceChildren(chart, det);
+  }
+
+  function renderStats(s) {
+    const { listening: l, library: lib, transfers: t, shares: sh, server_time: now } = s;
+    if (l) {
+      const week = l.days.slice(-7).reduce((a, d) => a + d.seconds, 0);
+      tile("s-time", fmtTime(l.seconds), "", `${plural(l.plays, "play")} \u00b7 ${fmtTime(week)} past week`);
+      drawChart(l.days);
+      const most = l.artists.length ? l.artists[0].plays : 1;
+      fillRows("artists", l.artists, "No plays yet.", (a) => {
+        const li = el("li", "artist"), name = el("span", "name", a.name || "Unknown artist");
+        const meter = el("span", "meter"), fill = el("i");
+        fill.style.width = (a.plays / most) * 100 + "%";
+        meter.append(fill);
+        name.title = a.name;
+        li.append(name, el("span", "meta", `${plural(a.plays, "play")} \u00b7 ${fmtTime(a.seconds)}`), meter);
+        return li;
+      });
+      fillRows("played", l.recent, "No plays yet.", trackRow(now));
+    } else {
+      tile("s-time", "\u2013", "", "No data from Navidrome");
+      chartKey = "";
+      $("chart").replaceChildren(el("p", "empty", "No data from Navidrome."));
+      for (const id of ["artists", "played"]) fillRows(id, [], "No data from Navidrome.");
+    }
+    if (lib) {
+      tile("s-lib", num(lib.songs), lib.songs === 1 ? "song" : "songs",
+        `${plural(lib.albums, "album")} \u00b7 ${fmtTime(lib.seconds)} \u00b7 ${fmtSize(lib.bytes)}`);
+      fillRows("added", lib.recent, "Nothing imported yet.", trackRow(now));
+    } else {
+      tile("s-lib", "\u2013", "", "No data from Navidrome");
+      fillRows("added", [], "No data from Navidrome.");
+    }
+    const files = (n) => (n === 1 ? "file" : "files");
+    if (t) {
+      const { uploaded: u, downloaded: d } = t;
+      tile("s-up", num(u.files), files(u.files), u.files ? `${plural(u.people, "person", "people")} \u00b7 ${fmtSize(u.bytes)}` : "None yet");
+      tile("s-down", num(d.files), files(d.files), d.files ? `from ${plural(d.people, "person", "people")} \u00b7 ${fmtSize(d.bytes)}` : "None yet");
+    } else {
+      for (const id of ["s-up", "s-down"]) tile(id, "\u2013", "", "No data from slskd");
+    }
+    if (sh) tile("s-share", num(sh.files), files(sh.files), `in ${plural(sh.folders, "folder")}`);
+    else tile("s-share", "\u2013", "", "No data from slskd");
+  }
+  async function refreshStats() {
+    try {
+      const r = await fetch("/api/stats", { cache: "no-store" });
+      if (r.status === 404) { showStale(STALE_HINT); return; }
+      if (r.ok) renderStats(await r.json());
+    } catch (e) { /* server briefly down; retry next tick */ }
+  }
+  refreshStats();
+  setInterval(refreshStats, 60000);
+
+  // ---- service health lights ----
+  const LIGHTS = { slskd: "conn-slskd", downloads_importer: "conn-dlimport", inbox_watcher: "conn-watcher", cd_rip: "conn-cd" };
   async function refreshHealth() {
     try {
       const r = await fetch("/api/health", { cache: "no-store" });
       if (!r.ok) return;
       const h = await r.json();
       for (const svc of ["navidrome", "slskd"]) {
-        if (h[svc]) setDot(svc + "-dot", h[svc].status);
+        if (!h[svc]) continue;
+        $(svc + "-dot").className = "dot " + h[svc].status;
+        $(svc + "-dot").title = h[svc].detail || "";
       }
-      if (h.slskd) {
-        setDot("conn-slskd", h.slskd.status);
-        $("conn-slskd-detail").textContent = h.slskd.detail || "";
-      }
-      if (h.inbox_watcher) {
-        setDot("conn-watcher", h.inbox_watcher.status);
-        $("conn-watcher-detail").textContent = h.inbox_watcher.detail || "";
-      }
-      if (h.downloads_importer) {
-        setDot("conn-dlimport", h.downloads_importer.status);
-        $("conn-dlimport-detail").textContent = h.downloads_importer.detail || "";
-      }
-      if (h.cd_rip) {
-        setDot("conn-cd", h.cd_rip.status);
-        $("conn-cd-detail").textContent = h.cd_rip.detail || "";
+      for (const [svc, id] of Object.entries(LIGHTS)) {
+        if (!h[svc]) continue;
+        $(id).className = "dot " + h[svc].status;
+        $(id + "-detail").textContent = h[svc].detail || "";
       }
     } catch (e) { /* server briefly down; retry next tick */ }
   }

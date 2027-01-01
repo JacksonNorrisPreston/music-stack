@@ -3,9 +3,10 @@
 Serves dashboard/index.html and dashboard/setup.html, accepts music drops
 (POST /api/upload) into the inbox folder that inbox-import.timer watches,
 reports what is pending (GET /api/status), probes the other stack services
-(GET /api/health), and feeds the first-run setup page (GET /api/setup,
-GET /api/config). Runs inside the `dashboard` container; /inbox,
-/needs-attention and /hostdata are bind mounts from DATA_ROOT.
+(GET /api/health), feeds the first-run setup page (GET /api/setup,
+GET /api/config), and sums up listening, library and sharing (GET /api/stats).
+Runs inside the `dashboard` container; /inbox, /needs-attention, /hostdata and
+/navidrome are bind mounts from DATA_ROOT.
 """
 import json
 import os
@@ -15,6 +16,7 @@ import time
 import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
+from datetime import date, timedelta
 
 from flask import Flask, abort, jsonify, request, send_from_directory
 
@@ -28,6 +30,7 @@ HOSTDATA = os.environ.get("HOSTDATA_DIR", "/hostdata")
 SLSKD_URL = os.environ.get("SLSKD_URL", "http://slskd:5030")
 SLSKD_API_KEY = os.environ.get("SLSKD_API_KEY", "")
 NAVIDROME_URL = os.environ.get("NAVIDROME_URL", "http://navidrome:4533")
+NAVIDROME_DB = os.environ.get("NAVIDROME_DB", "/navidrome/navidrome.db")
 
 # Public (host-exposed) ports, passed through from .env by docker-compose.yml
 # so overriding a port there keeps the dashboard/setup links correct.
@@ -356,6 +359,124 @@ def setup_status():
         "server_time": int(now),
     }
     _setup_cache.update(ts=now, data=data)
+    return jsonify(data)
+
+
+# ---- statistics --------------------------------------------------------
+
+STATS_CACHE_SECS = 30
+STATS_DAYS = 30           # length of the listening chart
+_stats_cache: dict = {"ts": 0.0, "data": None}
+
+
+def navidrome_query(fn):
+    """Run fn(connection) on Navidrome's database, opened read-only. Returns
+    None if it is missing or its tables are not what we expect."""
+    if not os.path.exists(NAVIDROME_DB):
+        return None
+    # While Navidrome is stopped its WAL files are gone and cannot be created
+    # on a read-only mount; immutable=1 reads the database without them.
+    for mode in ("mode=ro", "immutable=1"):
+        try:
+            con = sqlite3.connect(f"file:{NAVIDROME_DB}?{mode}", uri=True, timeout=2)
+            try:
+                return fn(con)
+            finally:
+                con.close()
+        except sqlite3.Error as e:
+            app.logger.warning("Navidrome database (%s): %s", mode, e)
+    return None
+
+
+def library_stats(con) -> dict:
+    songs, seconds, size = con.execute(
+        "select count(*), coalesce(sum(duration), 0), coalesce(sum(size), 0)"
+        " from media_file where missing = 0").fetchone()
+    albums = con.execute("select count(*) from album where missing = 0").fetchone()[0]
+    recent = con.execute(
+        "select name, album_artist, created_at / 1000 from album where missing = 0"
+        " order by created_at desc limit 5").fetchall()
+    return {
+        "songs": songs, "albums": albums, "seconds": int(seconds), "bytes": size,
+        "recent": [{"title": t, "artist": a, "time": ts} for t, a, ts in recent],
+    }
+
+
+def listening_stats(con) -> dict:
+    """Every user's plays. Navidrome records when a track was played, not for
+    how long, so time listened counts each play as the whole track."""
+    plays = "from scrobbles s join media_file m on m.id = s.media_file_id"
+    day = "date(s.submission_time, 'unixepoch', 'localtime')"
+    count, seconds = con.execute(
+        f"select count(*), coalesce(sum(m.duration), 0) {plays}").fetchone()
+    first = date.today() - timedelta(days=STATS_DAYS - 1)
+    by_day = {d: (n, int(s)) for d, n, s in con.execute(
+        f"select {day}, count(*), sum(m.duration) {plays} where {day} >= ? group by 1",
+        (first.isoformat(),))}
+    days = [(first + timedelta(days=i)).isoformat() for i in range(STATS_DAYS)]
+    artists = con.execute(
+        f"select m.artist, count(*), sum(m.duration) {plays}"
+        " group by m.artist order by 2 desc, 3 desc limit 5").fetchall()
+    recent = con.execute(
+        f"select m.title, m.artist, s.submission_time {plays}"
+        " order by s.submission_time desc limit 5").fetchall()
+    return {
+        "plays": count, "seconds": int(seconds),
+        "days": [{"date": d, "plays": by_day.get(d, (0, 0))[0],
+                  "seconds": by_day.get(d, (0, 0))[1]} for d in days],
+        "artists": [{"name": a, "plays": n, "seconds": int(s)} for a, n, s in artists],
+        "recent": [{"title": t, "artist": a, "time": ts} for t, a, ts in recent],
+    }
+
+
+def slskd_json(path: str):
+    status, body = http_get(SLSKD_URL + "/api/v0/" + path,
+                            {"X-API-Key": SLSKD_API_KEY}, limit=1 << 20)
+    try:
+        return json.loads(body) if status == 200 else None
+    except ValueError:
+        return None
+
+
+def transfer_stats() -> dict | None:
+    """All-time totals from slskd's transfer history. slskd reports the last
+    week unless given a start."""
+    report = slskd_json("telemetry/reports/transfers/summary?start=2000-01-01T00:00:00Z")
+    if not isinstance(report, dict):
+        return None
+    out = {}
+    for key, direction in (("uploaded", "Upload"), ("downloaded", "Download")):
+        done = (report.get(direction) or {}).get("Succeeded") or {}
+        out[key] = {"files": done.get("count", 0), "bytes": done.get("totalBytes", 0),
+                    "people": done.get("distinctUsers", 0)}
+    return out
+
+
+def share_stats() -> dict | None:
+    info = slskd_json("application")
+    shares = info.get("shares") if isinstance(info, dict) else None
+    if not isinstance(shares, dict):
+        return None
+    return {"files": shares.get("files", 0), "folders": shares.get("directories", 0)}
+
+
+@app.get("/api/stats")
+def stats():
+    """A section is null when its source cannot be read."""
+    now = time.time()
+    cached = _stats_cache["data"]
+    if cached and now - _stats_cache["ts"] < STATS_CACHE_SECS:
+        return jsonify(cached)
+    with ThreadPoolExecutor(max_workers=4) as ex:
+        futures = {
+            "library": ex.submit(navidrome_query, library_stats),
+            "listening": ex.submit(navidrome_query, listening_stats),
+            "transfers": ex.submit(transfer_stats),
+            "shares": ex.submit(share_stats),
+        }
+        data = {k: f.result() for k, f in futures.items()}
+    data["server_time"] = int(now)
+    _stats_cache.update(ts=now, data=data)
     return jsonify(data)
 
 
