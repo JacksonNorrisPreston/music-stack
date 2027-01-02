@@ -53,7 +53,7 @@ Run it as your normal user, not with `sudo`. It works in four steps:
 1. **Check** the machine without changing anything: Docker, required tools,
    free ports, a CD drive, and whether another copy of the stack is active.
 2. **Ask** every question together: what to install, where to keep music and
-   data, your Soulseek login. A taken port is replaced by the next free one.
+   data, your Soulseek login, whether to share your library. A taken port is replaced by the next free one.
 3. **Do** the work: install what you agreed to, write `.env` with random
    secrets, start the containers and the import timers.
 4. **Confirm** that every service answers and that Soulseek accepts your
@@ -103,11 +103,12 @@ Drop files on the dashboard or into `inbox/` in your data folder. Folders
 all work. The original is removed once imported, so finish seeding a torrent
 first.
 
-Anything beets cannot match confidently is moved to `needs-attention/`, never
-deleted. Import those by hand, from anywhere on disk:
+Anything beets cannot match confidently, and any album you already have, is
+moved to `needs-attention/`, never deleted. Your existing copy is not touched.
+Import those by hand, from anywhere on disk:
 
 ```bash
-./import-external.sh -i "Some Album"       # choose the match yourself
+./import-external.sh -i "Some Album"       # choose the match; keep, replace or merge duplicates
 ./import-external.sh -a "Some Album"       # keep the files' own tags
 ```
 
@@ -141,14 +142,16 @@ run `./install.sh` after a change.
 |---|---|
 | `DATA_ROOT` | where everything below is stored |
 | `SOULSEEK_USER`, `SOULSEEK_PASS` | Soulseek login |
+| `SOULSEEK_SHARE` | set to `'!/music'` to stop sharing your library; remove it to share again |
 | `DASHBOARD_PORT`, `SLSKD_PORT`, `NAVIDROME_PORT` | web ports |
+| `DASHBOARD_HOSTS` | public names the dashboard answers to, if it is behind a reverse proxy |
 | `SLSKD_PEER_PORT` | Soulseek peer port; the only one worth forwarding on your router |
 | `PUID`, `PGID` | user and group that own the files |
 
 | Folder in `DATA_ROOT` | Contents |
 |---|---|
-| `music/` | your library, also shared on Soulseek |
-| `inbox/`, `needs-attention/` | waiting to import; could not be matched |
+| `music/` | your library, shared on Soulseek unless you turned that off |
+| `inbox/`, `needs-attention/` | waiting to import; not matched, or already in the library |
 | `downloads/`, `incomplete/` | slskd transfers |
 | `data/` | beets database and import logs |
 | `slskd/`, `navidrome/` | each service's own data |

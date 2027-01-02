@@ -23,8 +23,8 @@
 #   - Folders already under downloads/ are imported in place; other folders
 #     are copied to staging first (the original is left untouched).
 #   - Matched albums are MOVED into the library (beets import.move: yes).
-#   - Anything beets could not match is moved to $DATA_ROOT/needs-attention/
-#     instead of being left behind — except in -i mode, where it stays in
+#   - Anything beets could not match, and albums the library already has, is
+#     moved to $DATA_ROOT/needs-attention/ instead of being left behind — except in -i mode, where it stays in
 #     place for you to deal with.
 #
 # Exit status: 0 ok, 1 something failed, 75 docker or the beets container is
@@ -113,7 +113,7 @@ quarantine() { # src -> move under needs-attention/
   local dest="$NEEDS_HOST/$(basename "$1")"
   [ -e "$dest" ] && dest="$NEEDS_HOST/$(date +%s)-$(basename "$1")"
   mv -- "$1" "$dest"
-  log "unmatched files moved to needs-attention/$(basename "$dest")"
+  log "files that were not imported moved to needs-attention/$(basename "$dest")"
 }
 
 beet_import() { # <container-path>
@@ -144,7 +144,7 @@ done
 
 beetq=(-q)
 if [ -n "$INTERACTIVE" ]; then beetq=(); fi
-if [ -n "$ASIS" ]; then beetq=(-A); fi
+if [ -n "$ASIS" ]; then beetq=(-q -A); fi
 
 # ------------------------------------------------------------- import ------
 
